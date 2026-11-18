@@ -97,21 +97,26 @@ samples > 300 A):
    Vp0 = 999.5 rpm, Vpmax = 1800.5 rpm (full speed 2800 rpm),
    **RMS 0.25 rpm, R^2 = 1.00000**: the insert pump speed is a set point
    computed from the current, ~1000 + 1800 (I/27.07 kA)^2 rpm.
-3. Flow / HP with `fit_flow_rate` / `fit_pressure` on that pump fit:
-   F0 = 3.76 l/s, Fmax = 128.9 l/s, Pmin = 4.10 bar, Pmax = 18.19 bar;
-   BP = 4.00 ± 0.27 bar.
+3. Flow / HP with `fit_flow_rate` / `fit_pressure` on that pump fit, clamped
+   at Imax (2026-11-18 refit):
+   F0 = 0.80 l/s, Fmax = 133.9 l/s, Pmin = 3.68 bar, Pmax = 19.23 bar;
+   BP = 4.00 ± 0.27 bar. Before the library fix, the unclamped flow and HP
+   fits gave F0 = 3.76 l/s, Fmax = 128.9 l/s, Pmin = 4.10 bar,
+   Pmax = 18.19 bar.
 
-`python_magnetcooling` issues met on the way (only the breakpoint of its
-piecewise fit is used):
+`python_magnetcooling` issues met on the way, **fixed 2026-11-18** on its
+branch `fix/fitting-clamp` (`9254d59`); the fit script now uses the library
+functions directly (its own `fit_pump_clamped` is gone):
 
-- `fit_pump_speed_piecewise` returns `vpmax` = speed at Imax, while
+- `fit_pump_speed_piecewise` returned `vpmax` = speed at Imax, while
   `PumpSpeedFit.pump_speed` and `WaterFlow` use it as the rise above Vp0, so
-  `fit_hydraulic_system(method="piecewise")` saturates at ~Vp0 + Vp(Imax);
-  its extracted segment equations are also wrong here (`vpmax` = -9.7e7 rpm).
-- Its 1-vs-2-segment check compares the fit with `current[-1]`, i.e. assumes
+  `fit_hydraulic_system(method="piecewise")` saturated at ~Vp0 + Vp(Imax);
+  its extracted segment equations were also wrong (`vpmax` = -9.7e7 rpm).
+- Its 1-vs-2-segment check compared the fit with `current[-1]`, i.e. assumed
   data sorted by current.
-- `fit_pump_speed_simple` fits the unclamped parabola: with Imax = 27 066 A
-  the samples above Imax pull it to Vp0 = 1021, full speed 2759 rpm.
+- `fit_pump_speed_simple`, `fit_flow_rate` and `fit_pressure` fitted the
+  unclamped parabola: with Imax = 27 066 A the samples above Imax pull the
+  pump fit to Vp0 = 1021, full speed 2759 rpm, and biased F0/Pmin upwards.
 
 Previous fit (Imax fixed at 28 kA, unclamped `fit_hydraulic_system` simple):
 Vp0 = 1021, Vpmax = 1860 rpm, F0 = 1.05, Fmax = 137.4 l/s, Pmin = 3.85,
@@ -120,13 +125,16 @@ Pmax = 20.1 bar. Same ECO samples, RMS:
 | insert fit | rpm | flow [l/s] | HP [bar] | > 26 kA: rpm | flow | HP |
 |---|---|---|---|---|---|---|
 | Imax 28 kA fixed | 37.4 | 3.37 | 0.50 | 52.7 | 4.58 | 0.68 |
-| Imax 27.07 kA detected | **0.25** | **2.59** | 0.54 | **0.20** | **3.13** | 0.74 |
+| Imax 27.07 kA detected, flow/HP unclamped | **0.25** | 2.59 | 0.54 | **0.20** | 3.13 | 0.74 |
+| Imax 27.07 kA detected, flow/HP clamped (current) | **0.25** | **2.12** | **0.31** | **0.20** | **2.65** | **0.36** |
 
-The flow/HP residual left is an epoch shift, not a curve-shape error: flow
-bias (model - measured) is -2.5 to -4.5 l/s for every run from 2023-09 to
-2024-05-10 and +0.2 to +0.8 l/s from 2024-07-15 on, HP bias ~+0.2 then
--0.3 to -0.9 bar: at the same pump speed the insert passes less water after
-mid-2024 (between 2024-05-10 and 2024-07-15). One file sits in between.
+The flow/HP residual left is an epoch shift, not a curve-shape error. With
+the clamped file, the flow bias (model - measured) is -1.5 to -2.6 l/s for
+every run from 2023-09 to 2024-05-10 and +0.5 to +2.3 l/s from 2024-07-15 on;
+the HP bias is +0.03 to +0.52 bar, then -0.01 to -0.29 bar. At the same pump
+speed, the insert passes less water after mid-2024, between 2024-05-10 and
+2024-07-15. One file sits in between. (Unclamped fit: -2.5 to -4.5, then
++0.2 to +0.8 l/s.)
 
 ### Bitters fit, Imax detected (current file)
 
@@ -134,9 +142,10 @@ mid-2024 (between 2024-05-10 and 2024-07-15). One file sits in between.
 > 300 A; the C1 Bitters-alone runs are NORMAL and left out):
 Imax = **26 916 A** (breakpoint), Vp0 = 999.5 rpm, Vpmax = 1780.8 rpm (full
 speed 2780 rpm), pump **RMS 0.30 rpm, R^2 = 1.00000** (set point, as for the
-insert); F0 = -0.61 l/s (intercept only: 41 l/s at Vp0), Fmax = 115.6 l/s,
-Pmin = 3.80 bar, Pmax = 22.72 bar, BP = 4.00 ± 0.27 bar; R^2 flow 0.9994,
-HP 0.9991.
+insert); F0 = -0.73 l/s (intercept only: 41 l/s at Vp0), Fmax = 115.8 l/s,
+Pmin = 3.78 bar, Pmax = 22.81 bar, BP = 4.00 ± 0.27 bar; R^2 flow 0.9995,
+HP 0.9995 (clamped refit 2026-11-18; the unclamped fit gave -0.61, 115.6,
+3.80, 22.72: few Bitters samples lie above Imax).
 
 Original file: Vp0 = 999.6, Vpmax = 1799.8 rpm, F0 = 0.65, Fmax = 116.4 l/s,
 Pmin = 3.61, Pmax = 23.12 bar, Pout = 3.54 bar, Imax = 28 kA. Same samples:
@@ -158,7 +167,7 @@ RMS model - measurement, |I| > 300 A, mode per sample:
 
 | magnet | mode | samples | rpm | flow [l/s] | HP [bar] | BP [bar] |
 |---|---|---|---|---|---|---|
-| M23072801 | ECO | 257k | 0.25 | 2.6 | 0.54 | 0.27 |
+| M23072801 | ECO | 257k | 0.25 | 2.1 | 0.31 | 0.27 |
 | M9Bitters_18MW | ECO | 256k | 0.30 | 0.55 | 0.13 | 0.27 |
 | M9Bitters_18MW | NORMAL (Bitters alone) | 6.6k | 214 | 10.3 | 2.3 | 0.39 |
 
@@ -181,7 +190,9 @@ RMS model - measurement, |I| > 300 A, mode per sample:
 - Bitters alone (NORMAL by convention): a second Bitters file with its own
   Imax (~22 kA), if single-supply runs are to be simulated with the cooling
   model; only 2 runs (230906) reach the saturation.
-- Report the three `python_magnetcooling` fitting issues above upstream.
+- `python_magnetcooling` fitting issues: fixed on `fix/fitting-clamp`
+  (2026-11-18), to merge into `msite_to_assembly`. python_magnetrun's own
+  `flow_params.py` piecewise branch still stores Vpmax = Vp(Imax).
 
 - C3 is meant as "ECO vs NORMAL"; with the per-shot mode both runs are ECO.
   Pick a two-supply NORMAL run (the 231004 Overview's earlier shot?) if the

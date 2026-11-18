@@ -12,17 +12,19 @@ Fit, all on samples with |I| above ``--threshold``:
 
 1. Imax: unless ``--imax`` is given, the breakpoint of
    :func:`python_magnetcooling.fitting.fit_pump_speed_piecewise` (2 segments)
-   on the median pump speed per 100 A bin, sorted by current. Only the
-   breakpoint is used: the library's piecewise ``vpmax`` is the speed at Imax
-   (not the rise above Vp0 that the model expects) and its extracted
-   coefficients are not usable.
-2. Pump: ``Vp = Vpmax (min(I, Imax)/Imax)^2 + Vp0`` by least squares, i.e. the
-   clamped model of ``WaterFlow`` (``fit_pump_speed_simple`` fits the
-   unclamped parabola, which samples above Imax pull off).
+   on the median pump speed per 100 A bin, so every current range weighs the
+   same whatever time the runs spent there.
+2. Pump: :func:`~python_magnetcooling.fitting.fit_pump_speed_simple` at that
+   Imax on all samples, ``Vp = Vpmax (min(I, Imax)/Imax)^2 + Vp0``.
 3. Flow and inlet pressure:
    :func:`~python_magnetcooling.fitting.fit_flow_rate` and
    :func:`~python_magnetcooling.fitting.fit_pressure` with that pump fit;
    back pressure: mean and standard deviation of ``BP``.
+
+All three use the model clamped at Imax, as ``WaterFlow`` does: this needs
+python_magnetcooling with the fitting fixes of 2026-11-18 (branch
+``fix/fitting-clamp``); earlier versions fit the unclamped parabola, which
+samples above Imax pull off.
 
 The mode of each sample is inferred shot by shot from the pupitre supply
 currents (:func:`magnet_scipy.operating_mode.shot_modes`, magnetdb's
@@ -140,8 +142,7 @@ def detect_imax(current: np.ndarray, pump_speed: np.ndarray) -> float:
     -------
     float
         Breakpoint of :func:`python_magnetcooling.fitting.fit_pump_speed_piecewise`
-        on the median speed per ``BIN_A`` bin (equal weight per current,
-        sorted as the library's end-point check expects).
+        on the median speed per ``BIN_A`` bin (equal weight per current).
 
     Raises
     ------
@@ -161,44 +162,13 @@ def detect_imax(current: np.ndarray, pump_speed: np.ndarray) -> float:
     return float(pw.imax)
 
 
-def fit_pump_clamped(current: np.ndarray, pump_speed: np.ndarray, imax: float):
-    """Fit ``Vp = Vpmax (min(I, Imax)/Imax)^2 + Vp0`` at a given Imax.
-
-    Parameters
-    ----------
-    current : :class:`~numpy.ndarray`
-        |I| [A].
-    pump_speed : :class:`~numpy.ndarray`
-        Pump speed [rpm].
-    imax : float
-        Current at full pump speed [A].
-
-    Returns
-    -------
-    :class:`python_magnetcooling.fitting.PumpSpeedFit`
-        ``vpmax`` (rise above Vp0) and ``vp0`` [rpm], with a ``FitResult``.
-    """
-    from python_magnetcooling.fitting import FitResult, PumpSpeedFit
-    from scipy.optimize import curve_fit
-
-    def model(i, vpmax, vp0):
-        return vpmax * (np.minimum(i, imax) / imax) ** 2 + vp0
-
-    popt, pcov = curve_fit(model, current, pump_speed, p0=(1800.0, 1000.0))
-    residuals = pump_speed - model(current, *popt)
-    r2 = 1.0 - np.sum(residuals**2) / np.sum((pump_speed - pump_speed.mean()) ** 2)
-    fit = FitResult(popt, np.sqrt(np.diag(pcov)), r2, residuals)
-    return PumpSpeedFit(
-        vpmax=float(popt[0]), vp0=float(popt[1]), imax=imax, fit_result=fit
-    )
-
-
 def main(argv: list[str] | None = None) -> None:
     """Fit and write the flow params file; print the fit statistics."""
     from python_magnetcooling.fitting import (
         compute_back_pressure_stats,
         fit_flow_rate,
         fit_pressure,
+        fit_pump_speed_simple,
     )
 
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
@@ -241,7 +211,7 @@ def main(argv: list[str] | None = None) -> None:
         df[c].to_numpy(float) for c in ("current", *COLUMNS[a.group], "back_pressure")
     )
     imax = a.imax if a.imax is not None else detect_imax(i, vp)
-    pump = fit_pump_clamped(i, vp, imax)
+    pump = fit_pump_speed_simple(i, vp, imax)
     flow_fit = fit_flow_rate(i, flow, pump)
     hp_fit = fit_pressure(i, hp, pump)
     bp_mean, bp_std = compute_back_pressure_stats(bp)
