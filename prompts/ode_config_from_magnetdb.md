@@ -56,7 +56,7 @@ moves to the DB tables.
   circuits.json             # circuit level, loads with today's loader
   circuits-elements.json    # element mode, once element_voltages.md lands
   R_<magnet>.csv            # I[A], R_<elem>[ohm]..., R[ohm], Tinit[C]  (existing format)
-  <assembly>_inductances.csv (+ _summary.csv, _labels.csv)   # magnettools
+  <assembly>_inductances.csv (+ _pairs.csv, _summary.csv, _labels.csv)   # magnettools
   reference_GR<n>.csv       # Overview Référence_GR<n>
   Tin_GR<n>.csv             # pupitre TinH/TinB, shifted by the clock lag
   measured/                 # Overview (1 Hz) and Archive (120 Hz) U, I, taps

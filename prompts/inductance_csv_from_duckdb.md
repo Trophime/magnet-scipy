@@ -2,8 +2,10 @@
 
 Follow-up to [element_voltages.md](element_voltages.md). magnet-scipy's
 element mode needs the site inductance matrix written by
-`magnettools.inductances.compute_inductance_matrix` (`H_i`, `B_i`, `S_i`
-labels, [H]). No such CSV exists yet for M9_M23072801. This plan produces it
+`magnettools.inductances.compute_inductance_matrix` (1-based labels `H<i>`,
+`B<i>`, `S<i>`, [H]), and, for an insert wired as helix pairs, its paired
+version from `pair_tube_inductances` (`H1H2, H3H4, …`). No such CSV exists
+yet for M9_M23072801. This plan produces it
 from `magnetdb-duckdb-demo`, reusing the DB → magnettools chain that the hoop
 stress pipeline already uses.
 
@@ -28,7 +30,11 @@ Tubes, Helices, OHelices, BMagnets, UMagnets, Shims = load_magnettools(assembly_
 The magnettools objects are exactly the inputs of
 `compute_inductance_matrix(Tubes, Helices, BMagnets, UMagnets, csvfile=…)`,
 which also writes `<stem>_summary.csv` (`L_H`, `L_B`, `L_S`, `M_HB`, `M_HS`,
-`M_BS`).
+`M_BS`). `pair_tube_inductances(result, csvfile=…)` then sums consecutive
+tubes into pairs from that result (`M_pairs = Pᵀ M_tubes P`, no new
+`Mutual` call). The CLI equivalent is
+`python -m magnettools.inductances <site>.d --pair-tubes --csv OUT.csv`,
+which writes `OUT_pairs.csv`.
 
 `build_part_column_map(assembly_name, db_path, con=con)`
 ([compute_hoop_stats.py:103](../../magnetdb-duckdb-demo/to_duckdb/compute_hoop_stats.py))
@@ -38,24 +44,31 @@ returns `{H1_fast: part_name, B1_fast: …}`. Parts are ordered by magnet
 
 ## Risks to check first
 
-- **Positional ordering.** magnet-scipy maps the k-th `R_<id>[ohm]` column
-  to `<group>_k`. The count check catches a wrong number of tubes or Bitters,
-  but not a swap (e.g. `B_0`/`B_1` vs `M9_Be`/`M9_Bi`). Group totals
-  (`L_H`, `M_HB`, …) are invariant under such swaps, so the summary
-  cross-check won't catch it either. → write the label ↔ part-name sidecar
-  (step 2) and check it by hand against the `R_*.csv` column order.
-- **One H label per part?** `H_i` is one per Tube. The hoop code assumes
+- **Positional ordering.** magnet-scipy matches by name when every element
+  id of a circuit is a CSV label. That covers the insert, whose paired labels
+  `H1H2…` are the `R_H1H2[ohm]…` ids. Otherwise it maps the k-th
+  `R_<id>[ohm]` column to `<group><k+1>`, which is the case for the Bitters
+  (`M9_Be`/`M9_Bi` ↔ `B1`/`B2`). The count check catches a wrong number of
+  Bitters, but not a swap. Group totals (`L_B`, `M_HB`, …) are invariant
+  under such swaps, so the summary cross-check won't catch it either.
+  → write the label ↔ part-name sidecar (step 2) and check the B rows by
+  hand against the `R_M9Bitters_18MW.csv` column order.
+- **One H label per part?** `Hi` is one per Tube. The hoop code assumes
   one helix part per Tube (`stress_map.py:781`). Compare `len(Tubes)` with
   the number of helix parts from `build_part_column_map`, and likewise
   `len(BMagnets)` with the Bitter parts. A mismatch means magnettools
-  splits differently from the DB parts; stop and look.
+  splits differently from the DB parts; stop and look. Pairing also needs
+  an even `len(Tubes)` (14 for M23072801), and the consecutive pairs
+  (1+2, 3+4, …) must be the DB's `H1H2 … H13H14` sections.
 - **Assembly content.** `load_assembly_config_from_duckdb` returns all
   magnets of the assembly, commissioned or not. Check that the M9_M23072801
   assembly holds only the insert and the M9 Bitters.
-- **magnettools version.** `magnettools.inductances` comes from
-  `my-magnettools` commit 27c6652 (2026-10-12), which is in no tag yet. The
-  released `python3-magnettools` may only have `magnettools.Mutual`
-  (now a deprecation shim). Import `inductances`, fall back to `Mutual`.
+- **magnettools version.** `magnettools.inductances` came with
+  `my-magnettools` 27c6652 (2026-10-12) and has been released since v1.2.3.
+  `pair_tube_inductances` came with d4b4816 (2026-11-09), which is in no tag
+  yet. Import `pair_tube_inductances` from `magnettools.inductances`; if it
+  is missing, stop with a message naming the commit needed. The old
+  `magnettools.Mutual` fallback is dropped, since it has no pairing.
 - **Stale demo.** `demos/test-hoopstress.py` calls
   `compute_hoop_stress_history(site_name=…)`, but the parameter is now
   `assembly_name`. Don't copy it as a template.
@@ -69,24 +82,30 @@ returns `{H1_fast: part_name, B1_fast: …}`. Parts are ordered by magnet
    helices; note how they group into the 7 resistance elements `H1H2…`.
 
 1. **Script `to_duckdb/export_inductance_matrix.py`**:
-   - CLI: `--assembly NAME --db PATH --csv OUT.csv [--geometries DIR]
-     [--quiet]`.
+   - CLI: `--assembly NAME --db PATH --csv OUT.csv [--pair-tubes]
+     [--geometries DIR] [--quiet]`, with `--pair-tubes` named as in the
+     magnettools CLI.
    - Body: the three-call chain above, then
-     `compute_inductance_matrix(..., csvfile=OUT, verbose=not quiet)`.
+     `compute_inductance_matrix(..., csvfile=OUT, verbose=not quiet)`, and
+     with `--pair-tubes`, `pair_tube_inductances(result,
+     csvfile=OUT_pairs.csv, verbose=not quiet)`.
      Clean up tmpdir in `finally`. Open the DB `read_only=True`, since
      nothing is written.
    - Print `len(Tubes)`, `len(BMagnets)`, `len(UMagnets)`.
    - NumPy docstrings; PEP 8 names.
-   → verify: running on M9_M23072801 writes `OUT.csv` and
-   `OUT_summary.csv`; the matrix is symmetric and its eigenvalues are > 0.
+   → verify: running on M9_M23072801 with `--pair-tubes` writes `OUT.csv`,
+   `OUT_pairs.csv` and `OUT_summary.csv`; both matrices are symmetric with
+   eigenvalues > 0; the sum of the H block of `OUT_pairs.csv` equals `L_H`.
 
 2. **Label sidecar `<stem>_labels.csv`**: columns `label, magnet, part`,
-   built from `build_part_column_map`, remapping `H1_fast → H_0`,
-   `B1_fast → B_0`, `Supra1_fast → S_0`. If the H/B/S counts differ from
+   built from `build_part_column_map`, remapping `H1_fast → H1`,
+   `B1_fast → B1`, `Supra1_fast → S1`. With `--pair-tubes`, also write one
+   row per pair label (`H1H2`, with both part names in `part`, separated by
+   `;`). If the H/B/S counts differ from
    `len(Tubes)/len(BMagnets)/len(UMagnets)`, warn and write no sidecar
    (risk 2).
-   → verify: by hand, the sidecar order matches the `R_14Helices.csv` /
-   `R_M9Bitters_18MW.csv` column order.
+   → verify: by hand, the pair rows match the DB sections `H1H2 … H13H14`
+   and the B rows match the `R_M9Bitters_18MW.csv` column order.
 
 3. **Cross-check against the current magnet-scipy config.**
    `examples/M9_M23072801/circuits.json` has `L = 0.002315` (insert),
@@ -99,14 +118,18 @@ returns `{H1_fast: part_name, B1_fast: …}`. Parts are ordered by magnet
 4. **Test** in `to_duckdb/tests/test_export_inductance_matrix.py`, run
    against `test-magnetdb.duckdb`. Skip if magnettools can't be imported
    (see `checks.py`). Run the export on one assembly with geometry; check
-   the labels' prefixes and order (`H_*`, then `B_*`, then `S_*`), that
-   the matrix is symmetric, and that the diagonal is > 0.
+   the labels' prefixes and order (`H*`, then `B*`, then `S*`), that
+   the matrix is symmetric, and that the diagonal is > 0. With
+   `--pair-tubes` on an assembly with an even tube count: pair labels
+   `H1H2, H3H4, …`, and `L_H1H2 = L_H1 + L_H2 + 2 M_H1,H2` against
+   `OUT.csv`; with an odd count, the script exits with the magnettools
+   `ValueError` message.
    → verify: `pytest tests/test_export_inductance_matrix.py`.
 
-5. **Hand-off to magnet-scipy.** Copy `OUT.csv` (+ `_summary`, `_labels`)
-   to `examples/M9_M23072801/`, then add `circuits-elements.json`
+5. **Hand-off to magnet-scipy.** Copy `OUT.csv` (+ `_pairs`, `_summary`,
+   `_labels`) to `examples/M9_M23072801/`, then add `circuits-elements.json`
    (`matrix_group`, `resistance_csv: R_*.csv`,
-   `mutual_inductances: "<OUT>.csv"`). This unblocks step 6 of
+   `mutual_inductances: "<OUT>_pairs.csv"`). This unblocks step 6 of
    [element_voltages.md](element_voltages.md).
 
 ## Decisions
@@ -119,9 +142,15 @@ Settled (2026-10-21):
 2. Output is a CSV only for now. No DB table yet; revisit when several
    assemblies need it.
 
+Settled (2026-11-23):
+
+3. Helix pairs come from magnettools' `pair_tube_inductances`
+   (`--pair-tubes`), not from a regrouping in this script or in
+   magnet-scipy.
+
 ## Out of scope
 
 - Generating the `R_*.csv` element resistance files from the DB. They
   already exist for M9_M23072801.
 - Fixing `demos/test-hoopstress.py` (stale `site_name=` keyword).
-- Tagging/releasing magnettools with the `inductances` module.
+- Tagging/releasing magnettools with `pair_tube_inductances` (d4b4816).

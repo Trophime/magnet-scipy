@@ -49,21 +49,42 @@ column goes through `create_2d_function_from_csv(csv, "I[A]", "Tinit[C]",
 ### Element mutual inductances (from python3-magnettools)
 
 One CSV for the whole site, written by
-`compute_inductance_matrix(Tubes, Helices, BMagnets, UMagnets, csvfile=…)`
-(`my-magnettools/Python/inductances.py:25`). It holds the full symmetric
-element matrix [H]. Rows and columns are helix tubes `H_<i>`, then Bitters
-`B_<i>`, then supras `S_<i>`; the header has an empty first cell, and the
-values are written as `.6e`:
+
+```bash
+python -m magnettools.inductances <site>.d --pair-tubes --csv <stem>.csv
+```
+
+or in Python by `compute_inductance_matrix(Tubes, Helices, BMagnets,
+UMagnets, csvfile=…)` followed by `pair_tube_inductances(result, csvfile=…)`
+(`my-magnettools/Python/inductances.py:55` and `:282`, pairing since
+`d4b4816`). Three files come out, each holding a full symmetric matrix [H]:
+
+| File | Rows / columns |
+|---|---|
+| `<stem>.csv` | helix tubes `H1…Hn`, then Bitters `B1…`, supras `S1…`, screen elements `Sc<i>_<k>` |
+| `<stem>_pairs.csv` | tube pairs `H1H2, H3H4, …`, then the same `B`, `S`, `Sc` rows |
+| `<stem>_summary.csv` | group totals `L_H`, `L_B`, `L_S`, `M_HB`, `M_HS`, `M_BS` |
+
+Labels are 1-based. The header has an empty first cell, and the values are
+written as `.6e`:
 
 ```
-,H_0,H_1,…,B_0,B_1
-H_0,1.234567e-04,…
+,H1H2,H3H4,…,B1,B2
+H1H2,1.234567e-04,…
 …
 ```
 
-`H_i` is already a tube aggregate (elementary helices + their mutuals inside
-the tube). The same call also writes `<stem>_summary.csv` with the
-group totals `L_H`, `L_B`, `L_S`, `M_HB`, `M_HS`, `M_BS`.
+`Hi` is already a tube aggregate (elementary helices + their mutuals inside
+the tube). A pair carries one current through its two tubes, so its
+rows/columns are the sums of theirs (`M_pairs = Pᵀ M_tubes P`, no new
+`Mutual` call): `L_H1H2 = L_H1 + L_H2 + 2 M_H1,H2`,
+`M_H1H2,B1 = M_H1,B1 + M_H2,B1`. Pairing is always consecutive (1+2, 3+4, …)
+and needs an even number of tubes.
+
+Which file to use: `<stem>_pairs.csv` when the insert's elements are helix
+pairs (M23072801: 14 tubes → 7 pairs ↔ `R_H1H2 … R_H13H14`), `<stem>.csv`
+when they are single tubes. Other groupings would need their own `P` on the
+tube matrix (not planned).
 
 Config: `mutual_inductances` becomes a path. Each circuit names its
 magnettools group with `matrix_group`:
@@ -75,20 +96,33 @@ magnettools group with `matrix_group`:
   {"circuit_id": "M9Bitters_18MW", "matrix_group": "B",
    "resistance_csv": "R_M9Bitters_18MW.csv", …}
 ],
-"mutual_inductances": "M9_M23072801_inductances.csv"
+"mutual_inductances": "M9_M23072801_inductances_pairs.csv"
 ```
 
-Mapping element ↔ matrix label is positional inside the group: the k-th
-`R_<id>[ohm]` column ↔ `<group>_k`. Required check: the number of `<group>_*`
-labels equals the number of element resistances, for each circuit
-(tubes ↔ `R_14Helices.csv`, B magnets ↔ `R_M9Bitters_18MW.csv`, supras ↔
-their file if any). The loader dispatches on type: str → element mode,
-numbers → current behaviour (packed vector or N×N matrix). Existing configs
-are untouched.
+A label's group is its prefix before the first digit: `H`, `B`, `S` or `Sc`
+(`H1H2` is in group `H`). Element ↔ matrix label, per circuit:
 
-Groups present in the CSV but used by no circuit (e.g. `S_*` when only H and
+1. **By name** when every element id of the circuit is a label of its group
+   (insert: `R_H1H2[ohm]` ↔ `H1H2`). The column order of the R file does not
+   matter.
+2. **By position** otherwise: the k-th `R_<id>[ohm]` column ↔ `<group><k+1>`
+   (Bitters: `R_M9_Be[ohm]` ↔ `B1`, `R_M9_Bi[ohm]` ↔ `B2`). A swap is not
+   caught here. Check it against the `_labels.csv` sidecar of
+   [inductance_csv_from_duckdb.md](inductance_csv_from_duckdb.md).
+3. **Error** when some ids of a circuit are labels and others are not: a
+   typo must not silently fall back to position.
+
+Required check: the number of group labels equals the number of element
+resistances, for each circuit (pairs ↔ `R_14Helices.csv`, B magnets ↔
+`R_M9Bitters_18MW.csv`, supras ↔ their file if any). The loader dispatches
+on type: str → element mode, numbers → current behaviour (packed vector or
+N×N matrix). Existing configs are untouched.
+
+Groups present in the CSV but used by no circuit (e.g. `S*` when only H and
 B are simulated) are dropped with a warning. This is equivalent to treating
-that coil's current as constant.
+that coil's current as constant. `Sc*` labels follow
+[passive_circuits_screens.md](passive_circuits_screens.md) (kept when the
+config has `screens`).
 
 No real CSV exists yet for M9_M23072801. How to produce one from the duckdb
 demo is planned in [inductance_csv_from_duckdb.md](inductance_csv_from_duckdb.md).
@@ -108,15 +142,19 @@ Depends on step 2 of [inductance_matrix_followups.md](inductance_matrix_followup
      ids `["H1H2", …, "H13H14"]`; `Σ R_e(I, T) == R(I, T)` at grid points and
      at an off-grid point. `Rtot_14Helices.csv` still loads as a single R with
      no elements.
-   - Assembly from a synthetic magnettools-format CSV (`H_0, H_1, B_0`):
-     `M_elem` symmetric, `M_circuit == Pᵀ M_elem P`, element `k` ↔ `<group>_k`.
+   - Assembly from a synthetic paired magnettools-format CSV
+     (`H1H2, H3H4, B1`): `M_elem` symmetric, `M_circuit == Pᵀ M_elem P`.
+     H elements are matched by name, also when the R columns are in the
+     reverse order (`R_H3H4`, `R_H1H2`); the B element is matched by
+     position (`R_M9_Be` ↔ `B1`).
    - Cross-check against `<stem>_summary.csv`: `M_circuit` equals
      `[[L_H, M_HB], [M_HB, L_B]]` to the CSV's `.6e` rounding.
    - Rejections: label count of a group ≠ number of element resistances of
-     its circuit; unknown `matrix_group`; two circuits on the same group;
-     asymmetric or non-SPD `M_elem`; config `inductance` ≠ derived `L_A`
-     beyond `rtol=1e-5` (decision 6; the tolerance covers the `.6e` rounding).
-   - Unused group (`S_*` in CSV, no circuit) → warning, dropped.
+     its circuit; mixed match (`R_H1H2` and `R_X` in one circuit); unknown
+     `matrix_group`; two circuits on the same group; asymmetric or non-SPD
+     `M_elem`; config `inductance` ≠ derived `L_A` beyond `rtol=1e-5`
+     (decision 7; the tolerance covers the `.6e` rounding).
+   - Unused group (`S*` in CSV, no circuit) → warning, dropped.
    - Post-processing, voltage mode: `U == U_R + U_L_own + U_M_other` per
      element; `Σ_a U_a == u_A` to 1e-9 relative.
    - Backward compat: `examples/M9_M23072801/circuits.json` and
@@ -134,8 +172,9 @@ Depends on step 2 of [inductance_matrix_followups.md](inductance_matrix_followup
 3. **Element inductance matrix in `CoupledRLCircuitsPID`.** Loader: read
    the CSV with `pandas.read_csv(path, index_col=0)`, check
    `index == columns`. In `_build_inductance_matrix`, the str branch selects
-   for each circuit the rows/columns `<group>_*` in label order (count check
-   here), drops unused groups with a warning, and assembles `self.M_elem`,
+   for each circuit the rows/columns of its group, by name or by position
+   (count and mixed-match checks here), drops unused groups with a warning,
+   and assembles `self.M_elem`,
    `self.P` and `self.element_index` (`(circuit_id, element_id, label)` per
    row). It then sets `self.M = Pᵀ M_elem P`. Validate `M_elem` (symmetric,
    SPD with `eigvalsh`) before validating `M`. Add `matrix_group` to
@@ -179,9 +218,15 @@ Settled (2026-10-21):
 4. Three-term breakdown: saved data only for now, no plot.
 5. Group in the CSV that no circuit uses: warn and drop.
 
+Settled (2026-11-23):
+
+6. Element ↔ label: by name when every id of the circuit is a label, by
+   position otherwise, error on a mixed match. Helix-pair elements use
+   the paired CSV (`--pair-tubes`).
+
 Still open (default applies unless changed):
 
-6. **Circuit `inductance` in element mode** — default: *optional; if
+7. **Circuit `inductance` in element mode** — default: *optional; if
    given it must equal the derived `L_A` within `rtol=1e-5`*. The
    alternative is *forbidden*.
 
@@ -193,8 +238,8 @@ Still open (default applies unless changed):
 - `load_single_circuit` path: element mode only for the coupled loader (a
   1-circuit config already goes through it, e.g. `M9Bitters_18MW.json`).
 - The magnettools inductance CSV for M9_M23072801 isn't in the repo; step 6
-  needs it (`inductances.py <site>.d --csv …`). Tube count vs. resistance count
-  can only be confirmed then (magnetdb/duckdb query); the loader's count check
-  covers it.
-- One group split over several circuits (e.g. `B_0` and `B_1` on different
+  needs it (`python -m magnettools.inductances <site>.d --pair-tubes --csv
+  …`). Tube count vs. resistance count can only be confirmed then
+  (magnetdb/duckdb query); the loader's count check covers it.
+- One group split over several circuits (e.g. `B1` and `B2` on different
   supplies): not supported, one group per circuit.

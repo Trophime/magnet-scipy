@@ -94,7 +94,7 @@ and magnettools dependencies.
 
 | # | Item | Status | Effort | Plan / evidence |
 |---|---|---|---|---|
-| F1 | **Numerical inductance matrix** from the DB with magnettools: `export_inductance_matrix.py` (site CSV + `_summary` + `_labels` sidecar), checked against the hand values in `circuits.json` (`L = 0.002315`, `0.01254`, `M = 0.001965` H). Unblocks M1 step 6. | 📝 | M | [inductance_csv_from_duckdb.md](prompts/inductance_csv_from_duckdb.md) |
+| F1 | **Numerical inductance matrix** from the DB with magnettools: `export_inductance_matrix.py` (site CSV + `_pairs` for helix pairs + `_summary` + `_labels` sidecar), checked against the hand values in `circuits.json` (`L = 0.002315`, `0.01254`, `M = 0.001965` H). Unblocks M1 step 6. | 📝 | M | [inductance_csv_from_duckdb.md](prompts/inductance_csv_from_duckdb.md) |
 | F2 | **Bring python_magnetworkflows back into service**: run Jérémie's example (`jeremie-mworkflows`, `cfpdes-thelec-Axi`) in the current Feel++ container; waterflow (flow law per magnet, `flow_params` is empty in the DB); consolidate the lag and signatures (shared with D4); compute the inductance matrix numerically (FEM) as a cross-check of F1. | 💡 | L | `~/github/jeremie-mworkflows`, `~/github/python_magnetworkflows` (branch `separate-cooling`) |
 | F3 | R(I, T) tables from magnetworkflows: a cached `run_r_table(...)` step (one run per I step × `Tin`), converted to `R_<magnet>.csv`. Needs F2 + `flow_params`. | 📝 | L | [ode_config_from_magnetdb.md](prompts/ode_config_from_magnetdb.md) step 3 |
 | F4 | **python_magnetgmsh: `MSite` → `Assembly`** (Track B of the rename, deferred so far). Needed so meshes come from the same DB assemblies as F1/F3. | 💡 | M | `magnetdb-duckdb-demo/PLAN_site_to_assembly_rename.md` "Track B" |
