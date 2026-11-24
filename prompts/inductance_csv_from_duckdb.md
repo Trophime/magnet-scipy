@@ -60,6 +60,13 @@ returns `{H1_fast: part_name, B1_fast: …}`. Parts are ordered by magnet
   splits differently from the DB parts; stop and look. Pairing also needs
   an even `len(Tubes)` (14 for M23072801), and the consecutive pairs
   (1+2, 3+4, …) must be the DB's `H1H2 … H13H14` sections.
+  *Found (2026-11-23):* `python_magnetsetup` splits each Bitter part into
+  one `BitterMagnet` per axial turn group, giving 6 sections for the 2 M9
+  parts. `compute_inductance_matrix` now sums the sections of each stack
+  (`mt.create_Bstack`), so there is one `B<i>` row per Bitter magnet
+  (my-magnettools `196b580`, branch `trixie-update`). With that change,
+  M9_A230801_00 gives 14 `H` rows and 2 `B` rows, and the sidecar is
+  written.
 - **Assembly content.** `load_assembly_config_from_duckdb` returns all
   magnets of the assembly, commissioned or not. Check that the M9_M23072801
   assembly holds only the insert and the M9 Bitters.
@@ -69,6 +76,10 @@ returns `{H1_fast: part_name, B1_fast: …}`. Parts are ordered by magnet
   yet. Import `pair_tube_inductances` from `magnettools.inductances`; if it
   is missing, stop with a message naming the commit needed. The old
   `magnettools.Mutual` fallback is dropped, since it has no pairing.
+  The duckdb dev container builds on `magnettools-db:trixie-1.2.6`, which
+  has no `pair_tube_inductances`; `ghcr.io/feelpp/magnettools-db:1.2.6-4-amd64`
+  has it. Labels differ too: 1.2.6 writes `H_0`/`B_0`, later versions write
+  `H1`/`B1`. The export script accepts both.
 - **Stale demo.** `demos/test-hoopstress.py` calls
   `compute_hoop_stress_history(site_name=…)`, but the parameter is now
   `assembly_name`. Don't copy it as a template.
@@ -114,6 +125,22 @@ returns `{H1_fast: part_name, B1_fast: …}`. Parts are ordered by magnet
    → verify: agreement to about 1e-3 relative. If it doesn't agree, find out
    where the json values came from (other geometry or version) before going
    further.
+   *Found (2026-11-23), M9_A230801_00:* `L_H = 2.3199e-3` (+0.2 %),
+   `L_B = 1.8581e-2` (+48 %), `M_HB = 2.6920e-3` (+37 %). The insert
+   agrees; the Bitters don't. `circuits.json` names `M9Bitters_18MW` and the
+   DB has `M9Bitters-newBi08`, so check whether the Bitter set differs.
+   *Resolved (2026-11-24):* the hand values were wrong for the Bitters.
+   - A `.d` built from the `ana.py` objects of M9_A230801_00 gives the same
+     L_H, L_B, M_HB with the C++ `Inductances` executable as with Python.
+   - No `.d` in hifimagnet-projects reproduces 1.254e-2 (the old M9 Bitters
+     give 1.4225e-2).
+   - Measured on 120 Hz pigbrother Archive files
+     (`examples/identify_inductances_archive.py`): L_B = 1.7–1.95e-2 H over 8
+     files, which excludes 1.254e-2. L_H and M are not resolved by the
+     measurement (lag-dependent).
+   - All M23072801 configs (`examples/M9_M23072801/circuits*.json` and the
+     C0–C9 campaign configs) now use the magnettools values: L_H = 0.0023199,
+     L_B = 0.018581, M_HB = 0.002692 H.
 
 4. **Test** in `to_duckdb/tests/test_export_inductance_matrix.py`, run
    against `test-magnetdb.duckdb`. Skip if magnettools can't be imported
