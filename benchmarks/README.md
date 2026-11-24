@@ -115,6 +115,45 @@ is passed on to `bench_solvers.py`. Results go to `results/campaign/` by default
 On the long runs the reference solution (Radau, rtol = 1e-10) can take longer
 than `--timeout`. Increase the timeout or use `--no-reference`.
 
+## Voltage taps of the campaign
+
+`tap_residuals.py` post-processes a `bench_campaign.py` output. Each run's 9
+voltage taps (7 insert helix pairs `Interne1…7`, Bitters `Externe1` = Bi and
+`Externe2` = Be) are predicted from the simulated circuit currents, with the
+paired inductance matrix
+(`examples/M9_M23072801/M9_A230801_00_inductances_pairs.csv`) and the FE
+element resistance tables. They are compared with the measured taps (Overview
+files, 1 Hz). The two circuit sums are processed the same way, so taps and
+circuits can be compared on the same prediction. The script needs `nptdms`
+(e.g. the magnetdb-duckdb-demo venv):
+
+```bash
+../magnetdb-duckdb-demo/.venv/bin/python benchmarks/tap_residuals.py \
+    benchmarks/results/campaign_newL/runs --plot-runs 230919-190811 240804-091254
+```
+
+- **Calibration** on the C0 anchors, per channel: offset, R scale and L scale
+  (the latter absorbs flux picked up by the tap wiring).
+- **Detection** on the calibrated residual minus a 61 s rolling median.
+- **Thresholds:** a quantile of |residual| over the normal runs (C0–C6), set
+  separately on plateaus and ramps, so every channel has the same false-alarm
+  rate.
+- **Outputs** go to `<output>/taps/`: `channels.csv`, `sensitivity.csv`,
+  `events.csv` and figures.
+
+Results on the campaign rerun with the magnettools inductances (2026-11-24):
+
+- **Plateaus:** an insert pair's own tap detects a change of its resistance
+  4–20× smaller than the insert sum does (ΔR/R ≈ 0.04–0.07 % vs 0.3–1.3 %).
+  For Be the gain is 4×, for Bi 1.3×.
+- **Ramps:** the gains are smaller, 2–12× for the insert and about 1.2× for
+  the Bitters.
+- **Global events** such as the 230919 trip are seen on every channel.
+- **Local events** are seen on their tap only. C9 240804, t ≈ 8 350 s: a
+  +0.10 V step on `Interne7` (H13H14) for about 9 s at 19.9 kA, twice the tap
+  threshold and invisible on the insert sum. It is not linked to any Spike
+  capture. The ms spikes themselves are not visible at 1 Hz.
+
 ## Adding a case
 
 Add an entry to `cases.json`:
