@@ -326,6 +326,62 @@ def flag_windows(t: np.ndarray, res: dict, threshold: dict, merge: float, ramp: 
     return windows
 
 
+# --------------------------------------------------------------------------- plots
+
+# categorical slots 1-3 of the dataviz reference palette (validated, light mode)
+MEASURED, PREDICTED, ERROR = "#2a78d6", "#eb6834", "#1baf7a"
+
+
+def plot_tap_comparison(run: dict, path: Path) -> None:
+    """Predicted and measured voltage of every tap of a run, with the error on a second axis.
+
+    One panel per tap. Left axis: measured and predicted voltage [V]; right
+    axis: error = measured − predicted [V]. The prediction is the model's
+    own (simulated currents, matrix, R tables), without calibration, so the
+    error shows the actual mismatch. Samples where the tap's circuit is off
+    are not drawn.
+
+    Parameters
+    ----------
+    run : dict
+        Run from :func:`analyse_run`.
+    path : Path
+        PNG file to write.
+    """
+    import matplotlib.pyplot as plt
+
+    taps = [tap for tap in TAPS if tap in run["channels"]]
+    fig, axes = plt.subplots(len(taps), 1, figsize=(12, 2.1 * len(taps) + 0.8), sharex=True,
+                             constrained_layout=True, squeeze=False)
+    t = run["t"]
+    handles = None
+    for ax, tap in zip(axes[:, 0], taps, strict=True):
+        ch = run["channels"][tap]
+        on = run["on"][ch["circuit"]]
+        measured = np.where(on, ch["measured"], np.nan)
+        predicted = np.where(on, ch["pred"], np.nan)
+        error = measured - predicted
+        h1, = ax.plot(t, measured, color=MEASURED, lw=1.0, label="measured")
+        h2, = ax.plot(t, predicted, color=PREDICTED, lw=1.0, label="predicted")
+        ax.set_ylabel(f"{tap} ({TAPS[tap][0]})\nU [V]", fontsize=8)
+        ax.grid(color="0.9", lw=0.5)
+        ax.tick_params(labelsize=7)
+        ax2 = ax.twinx()
+        h3, = ax2.plot(t, error, color=ERROR, lw=0.8, ls="--", label="error = measured − predicted")
+        ax2.axhline(0, color="0.6", lw=0.5)
+        ax2.set_ylabel("error [V]", fontsize=8)
+        ax2.tick_params(labelsize=7)
+        rms = np.sqrt(np.nanmean(error**2)) if np.isfinite(error).any() else np.nan
+        ax.set_title(f"{tap} = {TAPS[tap][0]}: error rms {rms:.2f} V", fontsize=8, loc="left")
+        handles = [h1, h2, h3]
+    axes[-1, 0].set_xlabel("t [s]")
+    fig.legend(handles=handles, loc="outside upper right", ncol=3, fontsize=8, frameon=False)
+    fig.suptitle(f"{run['case']}: voltage taps, predicted from the simulated currents (uncalibrated)",
+                 fontsize=10, x=0.01, ha="left")
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+
+
 # --------------------------------------------------------------------------- main
 
 
@@ -352,6 +408,8 @@ def main(argv: list[str] | None = None) -> None:
                         help="detection threshold: this quantile of |residual| over the normal runs")
     parser.add_argument("--merge", type=float, default=5.0, help="merge flagged samples closer than [s]")
     parser.add_argument("--plot-runs", nargs="*", default=[], help="run tags to plot")
+    parser.add_argument("--plot-taps", action="store_true",
+                        help="write taps_<case>.png for every run: predicted/measured per tap, error on y2")
     args = parser.parse_args(argv)
 
     out_dir = args.runs_dir.parent / "taps"
@@ -479,6 +537,10 @@ def main(argv: list[str] | None = None) -> None:
         fig.suptitle(f"{run['case']}: calibrated, detrended residual / threshold (red: ±1)")
         fig.savefig(out_dir / f"events_{run['case']}.png", dpi=110)
         plt.close(fig)
+    if args.plot_taps:
+        for run in runs:
+            plot_tap_comparison(run, out_dir / f"taps_{run['case']}.png")
+        print(f"{len(runs)} tap figures (taps_<case>.png)")
     print(f"\nwritten to {out_dir}")
 
 

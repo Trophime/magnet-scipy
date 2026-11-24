@@ -140,6 +140,11 @@ circuits can be compared on the same prediction. The script needs `nptdms`
   rate.
 - **Outputs** go to `<output>/taps/`: `channels.csv`, `sensitivity.csv`,
   `events.csv` and figures.
+- **`--plot-taps`** writes `taps_<case>.png` for every run, one panel per tap:
+  - left axis: measured and predicted voltage;
+  - right axis: the error, measured − predicted.
+
+  The prediction is uncalibrated, so the error is the model's actual mismatch.
 
 Results on the campaign rerun with the magnettools inductances (2026-11-24):
 
