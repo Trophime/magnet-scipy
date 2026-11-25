@@ -106,8 +106,10 @@ A label's group is its prefix before the first digit: `H`, `B`, `S` or `Sc`
    (insert: `R_H1H2[ohm]` ↔ `H1H2`). The column order of the R file does not
    matter.
 2. **By position** otherwise: the k-th `R_<id>[ohm]` column ↔ `<group><k+1>`
-   (Bitters: `R_M9_Be[ohm]` ↔ `B1`, `R_M9_Bi[ohm]` ↔ `B2`). A swap is not
-   caught here. Check it against the `_labels.csv` sidecar of
+   (Bitters: the k-th Bitter column ↔ `B<k>`). A swap is not caught here,
+   and it happens for M9_A230801_00: the sidecar gives `B1 = M9_newBi08`
+   (Bi) and `B2 = M9Be`, while `R_M9Bitters_18MW.csv` lists `R_M9_Be`
+   first. Check it against the `_labels.csv` sidecar of
    [inductance_csv_from_duckdb.md](inductance_csv_from_duckdb.md).
 3. **Error** when some ids of a circuit are labels and others are not: a
    typo must not silently fall back to position.

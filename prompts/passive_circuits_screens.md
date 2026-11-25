@@ -233,7 +233,9 @@ Still open (default applies unless changed):
    names the screens.
 7. **Default solver when passive rows are present**: *`Radau` with `jac`,
    unless `--method` is given* (default). Alternative: keep `RK45` and only
-   warn.
+   warn. **To revisit:** LSODA is now the global default, and a synthetic
+   scaling test with 10–1000 screen loops has LSODA ≈ BDF < Radau once `jac`
+   is given ([screen_scaling_solvers.md](screen_scaling_solvers.md)).
 
 ## Later stages (not planned yet)
 
@@ -282,6 +284,9 @@ eddy-current decay seen in the driven-circuit voltages after a ramp stops
 - Restarting the integration at the known breakpoints (reference corners,
   gain switches): N3.
 - JAX/diffrax port of `CoupledModel` with masks instead of index sets: N4.
+- Many screen elements (hundreds to thousands): scaling, modal reduction of
+  the screen, and when SUNDIALS (ARKODE IMEX, IDA) would be needed:
+  [screen_scaling_solvers.md](screen_scaling_solvers.md).
 - Superconducting coils (current source, Thevenin ↔ Norton) and protection
   circuits: listed in `Examples.md`, not covered by the three roles.
 - `RLCircuitPID` silently builds a default PID when it has neither

@@ -374,6 +374,21 @@ def build_run(con, run: str, data_root: Path, out: Path, base: dict) -> RunCase:
     # Tin: whole pupitre file, so interpolation covers the window edges.
     t_pup = (pup.utc - t0).dt.total_seconds().to_numpy()
 
+    # Hydraulics of both groups, active or not: the pupitre Tout mixes both
+    # outlets, so the Tout check needs the idle magnet's flow and Tin too.
+    for gr in GROUPS:
+        pd.DataFrame({
+            "time": t_pup,
+            "current": pup[list(PUPITRE_CURRENT[gr])].sum(axis=1).to_numpy(),
+            **{k: pup[c].to_numpy() for k, c in PUPITRE_HYDRAULICS[gr].items()},
+            # both supplies, for the per-shot ECO/NORMAL rule (magnet_scipy.operating_mode)
+            "ih": pup[list(PUPITRE_CURRENT["GR1"])].sum(axis=1).to_numpy(),
+            "ib": pup[list(PUPITRE_CURRENT["GR2"])].sum(axis=1).to_numpy(),
+            # raw inlet of this magnet and mixed outlet [°C], for the Tout check
+            "tin": pup[PUPITRE_TIN[gr]].to_numpy(),
+            "tout": pup["Tout"].to_numpy(),
+        }).to_csv(out / f"{tag}_hydraulics_{gr}.csv", index=False)
+
     tin_delta = {}
     circuits = []
     for circuit, gr in zip(json.loads(json.dumps(base["circuits"])), GROUPS):
@@ -387,14 +402,6 @@ def build_run(con, run: str, data_root: Path, out: Path, base: dict) -> RunCase:
         write_series(out / i_meas, t, series[gr]["I"], "current")
         write_series(out / u_meas, t, series[gr]["U"], "voltage")
         hydraulics = f"{tag}_hydraulics_{gr}.csv"
-        pd.DataFrame({
-            "time": t_pup,
-            "current": pup[list(PUPITRE_CURRENT[gr])].sum(axis=1).to_numpy(),
-            **{k: pup[c].to_numpy() for k, c in PUPITRE_HYDRAULICS[gr].items()},
-            # both supplies, for the per-shot ECO/NORMAL rule (magnet_scipy.operating_mode)
-            "ih": pup[list(PUPITRE_CURRENT["GR1"])].sum(axis=1).to_numpy(),
-            "ib": pup[list(PUPITRE_CURRENT["GR2"])].sum(axis=1).to_numpy(),
-        }).to_csv(out / hydraulics, index=False)
         circuit["reference_csv"] = ref
         circuit["temperature_csv"] = tin
         circuit["experiment_data"] = [
@@ -559,8 +566,9 @@ Always:
   `Idcct3 + Idcct4`) [A], pump speed `rpm` (`Rpm1`/`Rpm2`), `flow` [l/s]
   (`Flow1`/`Flow2`), inlet pressure `hp` [bar] (`HP1`/`HP2`) and back pressure
   `bp` [bar] (`BP`), plus both supply currents `ih`, `ib` [A] from which the
-  ECO/NORMAL mode of each sample is inferred; whole pupitre file, same time 0
-  (config key `hydraulics_csv`).
+  ECO/NORMAL mode of each sample is inferred, the raw inlet temperature `tin`
+  (`Tin1`/`Tin2`) and the mixed outlet `tout` (`Tout`) [°C]; whole pupitre
+  file, same time 0 (config key `hydraulics_csv`).
 - `Rtot_*.csv`, L, M and PID gains: copied from `M9_M23072801/{BASE_CONFIG}`.
 - `{FLOW_PARAMS[0]}`, `{FLOW_PARAMS[1]}`: water flow params of each magnet
   (config key `flow_params`), copied from `M9_M23072801`. Compare them with the
