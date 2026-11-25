@@ -282,13 +282,16 @@ in a temporary directory, copy the result to `--wd`, and clean up in
 happens on the server, so the client would end up re-implementing option A
 behind the API's interface.
 
-**C. Simulations stored in duckdb.**
+**C. Kept results stored in duckdb.** Revised 2026-11-25:
 [PLAN_digital_twin_schema.md](../../magnetdb-duckdb-demo/plans/PLAN_digital_twin_schema.md)
-(section L5, phase 7) already plans `simulations` / `simulation_currents`
-tables and a runner. This is the long-term version of A, which would also
-record inputs and results. It is not written yet. A runner must respect
-duckdb's single-writer rule: open the database, update, close, and never
-hold a connection while a job runs.
+(section L5, phase 7) now plans a `simulation_results` table, keyed by the
+run's UUID, instead of `simulations` / `simulation_currents`. The job state
+(owner, server, status) stays in Postgres, and the setup comes from A
+([PLAN_setup_simulation.md](../../magnetdb-duckdb-demo/to_duckdb/plans/PLAN_setup_simulation.md)).
+Exploratory runs are not saved; an admin imports the results of a run worth
+keeping. See "Simulation runs and meshes" in
+[PLAN_duckdb_master_control_plane.md](../../magnetdb-duckdb-demo/plans/PLAN_duckdb_master_control_plane.md).
+A running job never holds a DuckDB connection.
 
 ### Caveats for A
 
@@ -307,7 +310,8 @@ hold a connection while a job runs.
   `examples/M9_M23072801/`. The workflow needs a file path in mdata, so
   extract them to a file.
 - **Results.** There is no table to write the results back to until C
-  exists. They stay as CSV files.
+  exists. They stay as CSV files, next to the setup's `setup.json` (UUID,
+  inputs, versions), so they can be imported later.
 
 ## Restoring the commissioning pipeline
 
