@@ -1,0 +1,26 @@
+<section id="bitters">
+<p class="eyebrow">4 · Weak points</p>
+<h2>The Bitters need more voltage in the model than in the magnet</h2>
+<div class="split">
+<div class="col">
+<h3>Evidence</h3>
+<ul class="points">
+<li>Voltage error 1.3 % of full scale vs 0.5 % for the insert</li>
+<li>Systematic: model above measurement, +3.9 V median bias</li>
+<li>Grows with current: on run C0_231017, about +8 V on the 17.5 kA plateau, vs +3 V at 26 kA on the insert</li>
+<li>Hydraulic inputs are good (flow 0.55 l/s RMS), so it is not the water flow</li>
+</ul>
+</div>
+<div class="col">
+<h3>Hypotheses to test</h3>
+<ul class="points">
+<li><b>Geometry</b>: Bitter stacking, slits and cooling holes, plate thickness, contact resistance between plates</li>
+<li><b>Temperature</b>: the R(I, Tin) table overestimates the Bitters’ heating at high current</li>
+<li><b>What U measures</b>: taps vs the span the resistance table covers (leads, busbars)</li>
+<li><b>Bitters alone</b> (C1, low field): worst runs, up to 3.5 %</li>
+</ul>
+</div>
+</div>
+<p class="small">First check: R measured = U/I on steady plateaus vs the table R(I, Tin), as a map in current and temperature.</p>
+<aside>The pattern points at the resistance model rather than the circuit model: the error is a bias, it is positive, and it grows with current, which is what a resistance that is too high at high current would give. The plateaus give a direct test, since there the inductive terms vanish and U over I is the resistance. Mapping that ratio against current and inlet temperature, for every run, separates a geometric factor (constant ratio) from a thermal one (ratio growing with power).</aside>
+</section>

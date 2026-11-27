@@ -1,0 +1,17 @@
+<section id="example" style="gap:28px;">
+<div class="head">
+<p class="eyebrow">What is done · example</p>
+<h2>One C4 run: voltage per magnet and Tout, LSODA</h2>
+</div>
+<div class="figs">
+<img class="figure rise" style="--i:0;" src="/_blob/a00a7dd3e1d142c962cf8b5261d14f13" alt="Run C4_230915-200701, 11.6 hours: measured and LSODA voltage of the insert and of the Bitters, with residuals. Insert RMSE 0.4 % of full scale, bias +1.1 V; Bitters RMSE 1.1 %, bias +3.3 V, residual growing with current to about 9 V on the top plateaus.">
+<img class="figure rise" style="--i:1;" src="/_blob/0510a4d15b8d98ea98e6419376cb60e8" alt="Same run: measured Tout against Tout estimated from the simulated U times I, and the mixed Tin. RMSE 1.23 K raw, 0.51 K with gain k = 0.88; the residual stays within a few tenths of a kelvin on the plateaus and spikes at the current steps.">
+</div>
+<div class="stats">
+<div class="stat rise" style="--i:2;"><p class="v">11.6 h</p><p class="l">simulated (41 825 s)</p></div>
+<div class="stat rise" style="--i:3;"><p class="v">4.6 min</p><p class="l">of compute, LSODA, one core</p></div>
+<div class="stat rise" style="--i:4;"><p class="v">151×</p><p class="l">faster than real time</p></div>
+</div>
+<p class="note">C4_230915-200701, LSODA, rtol 10⁻⁶. Voltage errors near the medians; Tout the worst of 23 runs (median 0.21 K).</p>
+<aside>Left, the voltage per magnet, prediction against measurement. The insert is within 0.4 % of full scale, with a small positive bias. The Bitters are at 1.1 %, and the residual grows with the current up to about 9 V on the top plateaus: the model needs more voltage than the magnet, which is why the Bitters resistance is the first thing to re-identify. Right, Tout from the simulated U times I through the calorimetric estimate. Raw it is 1.2 K off; with the gain k = 0.88 it falls to 0.5 K. On the plateaus it is within a few tenths of a kelvin; the error sits at the current steps. On the C4 runs the lag fit settles at 0 s, against about 20 s on C0: to check. The measured U times I gives the same Tout error, so the model’s power is not the limit here. Timing: 41 825 s of operation solved in 276.5 s of wall time on one core, 151 times faster than real time, with 707 828 steps and 2.15 million right-hand-side evaluations. It is a little below the campaign’s 180 times because the 0.1 s step cap sets the step count on these long runs.</aside>
+</section>

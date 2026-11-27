@@ -1,0 +1,31 @@
+<section id="weak-points" class="alt">
+<p class="eyebrow">4 · Weak points</p>
+<h2>Other limits of the current approach</h2>
+<div class="cards" style="flex:1;">
+<div class="card">
+<h3>Quasi-static R</h3>
+<p>R follows I and Tin instantly: no thermal inertia, so R can rise while Tin falls at the end of a run.</p>
+</div>
+<div class="card">
+<h3>Tout gain k ≈ 0.89</h3>
+<p>About 11 % of the dissipated power does not show in Tout; lag and τ are not identifiable on long plateaus.</p>
+</div>
+<div class="card">
+<h3>Back pressure</h3>
+<p>Held constant; measured BP = BP0 + kb·Q², with Q the housing’s total flow: a housing quantity, not a magnet one.</p>
+</div>
+<div class="card">
+<h3>Totals only</h3>
+<p>Only magnet totals are compared; a millisecond spike on one tap is diluted and missed. Only the 4.8 kHz captures see it.</p>
+</div>
+<div class="card">
+<h3>Simulated voltage</h3>
+<p>The PID output stands in for the supply: no rectifier dynamics, and Radau-type overshoots at ramp corners.</p>
+</div>
+<div class="card">
+<h3>Insert hydraulics</h3>
+<p>One flow law for a circuit that changed in mid-2024: a dated reference is needed.</p>
+</div>
+</div>
+<aside>None of these blocks the three claims, but each limits what the residual can say. The quasi-static resistance and the constant back pressure are model choices that the cooling model work addresses. The Tout gain below one deserves its own look: flow calibration, the mixing point of the Tout sensor, or heat leaving the water before the sensor.</aside>
+</section>

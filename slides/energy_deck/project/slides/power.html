@@ -1,0 +1,18 @@
+<section id="power" class="alt">
+<h2>Where the electrical power goes</h2>
+<table class="data">
+<tr><th style="width:15%;">Term</th><th style="width:33%;">Computed from</th><th style="width:36%;">Where the heat goes</th><th style="width:16%; text-align:right;">240715, 09:25</th></tr>
+<tr><td>P_magnet</td><td>U·I per group: ALL_internes × I_GR1, ALL_externes × I_GR2</td><td>Main loop water, Flow1 + Flow2</td><td style="text-align:right;">21.77 MW</td></tr>
+<tr><td>P_busbar</td><td>Converter DC output − U·I</td><td>Hall air: busbars are not water-cooled</td><td style="text-align:right;">0.34 MW</td></tr>
+<tr><td>P_pump_el</td><td>0.023 MW × (Rpm1³ + Rpm2³), Rpm in krpm</td><td>P_hyd into the main water (next row); the rest heats the motors</td><td style="text-align:right;">0.95 MW</td></tr>
+<tr><td>P_hyd, part of P_pump_el</td><td>(HP1 − BP) × Flow1 + (HP2 − BP) × Flow2, measured; 1 bar·l/s = 100 W</td><td>Main loop water: the pressure drop is lost to friction in the magnets</td><td style="text-align:right;">0.48 MW</td></tr>
+<tr><td>P_alim</td><td>Ptot − P_magnet − P_busbar − P_pump_el</td><td>Supply loop water (TAlimout): transformers, and converters (0.15 MW)</td><td style="text-align:right;">1.03 MW</td></tr>
+<tr><td>Ptot</td><td>Pupitre, site measurement</td><td>Sum of the rows above, except P_hyd</td><td style="text-align:right;">24.09 MW</td></tr>
+</table>
+<aside>Ptot is an independent site measurement, recorded by the pupitre while the supplies run. It includes the magnet pumps: pump-speed steps at constant current move Ptot − Pmagnet as the cube of the speed. That gives the pump coefficient, 0.023 MW per pump per krpm cubed.
+P_magnet comes from pigbrother: the magnet voltage times the current of the group feeding it. It matches the pupitre Pmagnet within 0.4 %.
+P_busbar is the converter DC output, Tension_A × Courant_A, minus the magnet power. It goes to the hall air, so it is left out of every water balance.
+P_hyd is the part of the pump power that heats the magnet water. Between the inlet taps (HP, Tin) and the outlet tap (BP, Tout) there is no shaft work, so the steady energy balance of the water reads ρcp·Q·(Tout − Tin) = P_magnet + Q·(HP − BP). The pressure energy the pumps gave the water is lost to friction in the magnets and shows up as a temperature rise. HP in bar, flow in l/s: 1 bar·l/s = 100 W. It is about 2 % of P_magnet at full field, about 0.5 K of the 19.5 K rise. The rest of P_pump_el, 0.47 MW here, is lost in the pump motors and hydraulics before the HP taps.
+P_alim is what is left: the converters and transformers, cooled by the supply loop. At full field it is about 1 MW. The bridge model, 2 × (V_T0 × I + r_T × I²) per bridge with V_T0 = 1 V and r_T = 0.1 mΩ, explains 0.15 MW; the rest is transformer losses.
+The example is the 5-hour plateau at 21.8 MW of run 2024.07.15; values are plateau medians.</aside>
+</section>

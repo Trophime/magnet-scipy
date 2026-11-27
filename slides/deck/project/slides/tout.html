@@ -1,0 +1,20 @@
+<section id="tout">
+<p class="eyebrow">2 · Measuring prediction quality</p>
+<h2>Thermal: Tout explained to 0.2 K</h2>
+<div class="split-wide">
+<img class="figure" src="/_blob/d858605ac4ac822fb24020392abeb480" alt="Run C0_230916: measured Tout and the calorimetric estimate from simulated and from measured U times I, after fitting lag L, gain k and time constant tau; residual within plus or minus 0.4 K" style="height:600px;">
+<div class="col">
+<div class="card">
+<p>Raw estimate, no lag</p>
+<p class="num">1.9 K</p>
+<p>median RMSE, 23 runs</p>
+</div>
+<div class="card">
+<p>With lag, gain k, time constant</p>
+<p class="num num-blue">0.21 K</p>
+<p>median RMSE; k = 0.89</p>
+</div>
+</div>
+</div>
+<aside>Per magnet, the outlet temperature is computed from the dissipated power, the measured flow, Tin and pressures, with python_magnetcooling, then the two outlets are mixed. The raw estimate is about 2 K off because the sensor sees the water later and smoothed. Fitting a lag L, a gain k and a first-order time constant tau per run brings it to 0.12 to 0.51 K, median 0.21 K. Simulated and measured U times I give the same result, 0.21 against 0.22 K, so the model's power is right. The gain is stable at 0.89 on all two-magnet runs (0.84 to 0.91): 11 percent of the power does not reach the Tout sensor, to be explained. With the insert pumps off, in the Bitters-alone runs, it drops to 0.74 to 0.86.</aside>
+</section>

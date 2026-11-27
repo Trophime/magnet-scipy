@@ -1,0 +1,25 @@
+<section id="goals" class="dark" data-transition="fade">
+<div class="head">
+<p class="eyebrow">magnet-scipy · status, November 2026</p>
+<h1>magnet-scipy</h1>
+<p class="lead">The replay and comparison engine of the LNCMI digital twin: coupled RL circuits under PID control, run against what the magnet really did.</p>
+</div>
+<div class="cards">
+<div class="card rise" style="--i:0;">
+<p class="step">1</p>
+<h3>Replay</h3>
+<p class="txt">Pick a real run, build its ODE case from MagnetDB and the numerical models, and simulate it.</p>
+</div>
+<div class="card rise" style="--i:1;">
+<p class="step">2</p>
+<h3>Compare</h3>
+<p class="txt">Check the prediction against every measured channel: currents, voltages, Tout, flows.</p>
+</div>
+<div class="card rise" style="--i:2;">
+<p class="step">3</p>
+<h3>Explain</h3>
+<p class="txt">Say why they differ: wrong parameters, a missing physical effect, or a sensor fault.</p>
+</div>
+</div>
+<aside>magnet-scipy simulates the magnet power circuits: coupled RL circuits with mutual inductance, R(I, T) from tables, one adaptive PID per supply. The goal is not the simulation itself but the comparison: replay a recorded run, compare it with the measurements, and explain each difference as a parameter error, missing physics, or a sensor problem.</aside>
+</section>

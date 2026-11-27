@@ -1,0 +1,18 @@
+<section id="context">
+<p class="eyebrow">Setup</p>
+<h2>One model, 23 recorded runs, four data sources</h2>
+<div class="cards-2" style="flex:1;">
+<div class="card rise" style="--i:0;">
+<h3>Model</h3>
+<p>Two coupled RL circuits: insert M23072801 and the M9 18 MW Bitters, mutual inductance M.</p>
+<p>R(I, Tin) from tabulated resistance; a PID follows the recorded reference current, so the simulated voltage is the controller output.</p>
+<p>Solved with scipy <b>solve_ivp</b>, max step 0.01–0.1 s.</p>
+</div>
+<div class="card rise" style="--i:1;">
+<h3>Campaign</h3>
+<p>23 runs, Sept 2023 – Aug 2024, in 10 groups: anchors, Bitters-only low field, top-field ramps, long plateaus, water temperature, drift, Default events, insert spikes…</p>
+<p>Data: pupitre (1 Hz: hydraulics, Tin, Tout), pigbrother Overview (1 Hz: I, U, reference), Archive (120 Hz), Default/Spike captures (4.8 kHz).</p>
+</div>
+</div>
+<aside>The model is deliberately simple: two RL circuits, coupled through M, with a resistance table in current and inlet temperature. The PID tracks the recorded reference current, so the comparison that matters is the voltage the controller has to produce versus the measured voltage. The campaign covers 23 runs from September 2023 to August 2024; one more run, C8, has no reference current and is left out of the benchmark.</aside>
+</section>

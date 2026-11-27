@@ -1,0 +1,36 @@
+<section id="done">
+<div class="head">
+<p class="eyebrow">What is done</p>
+<h2>The engine, its data chain, and a test campaign</h2>
+</div>
+<div class="cards">
+<div class="card rise" style="--i:0;">
+<h3>Model and solvers</h3>
+<ul class="points">
+<li>Coupled RL circuits with a mutual-inductance matrix</li>
+<li>Adaptive PID per supply, R(I, T) from tables</li>
+<li>LSODA by default, chosen from a benchmark of the solve_ivp methods</li>
+<li>Theory-review bugs fixed, with regression tests</li>
+</ul>
+</div>
+<div class="card rise" style="--i:1;">
+<h3>Measured data</h3>
+<ul class="points">
+<li>Readers for pupitre files and pigbrother TDMS</li>
+<li>Viewer: references, Default/Spike events, flow check</li>
+<li>ECO / NORMAL mode detected per shot</li>
+<li>Flow-probe faults detected and filled</li>
+</ul>
+</div>
+<div class="card rise" style="--i:2;">
+<h3>M9 campaign M23072801</h3>
+<ul class="points">
+<li>10 test cases (C0–C9), 23 runs benchmarked: 80 h of operation</li>
+<li>Case builder and per-run flow parameters</li>
+<li>Energy balance with Ptot, pumps included</li>
+<li>Error vs measurement and vs a reference solution</li>
+</ul>
+</div>
+</div>
+<aside>Three blocks of work. The model itself: coupled circuits, PID with gain regions, R(I, T), and a solver chosen by benchmark (LSODA). The bugs found in the theory review are fixed and covered by regression tests. The data chain: readers for the pupitre and pigbrother files, a viewer, operating-mode detection and flow-probe fault handling. And a real test campaign on M9, M23072801, with ten cases from anchors to default events and insert spikes.</aside>
+</section>

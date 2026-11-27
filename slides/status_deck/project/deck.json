@@ -1,0 +1,19 @@
+{
+  "v": 5,
+  "createdOnFiles": {"v": 1, "at": "2026-11-23T10:00:00Z"},
+  "lists": "css",
+  "format": {"v": 1, "shared": ["project/deck.css"]},
+  "title": "magnet-scipy: goals, status, next steps",
+  "cover": "goals",
+  "order": ["goals", "done", "results", "example", "next"],
+  "sections": {
+    "s1": {"description": "Why magnet-scipy exists: replay, compare, explain.", "start": "goals"},
+    "s2": {"description": "What is built and what it already shows on M9.", "start": "done"},
+    "s3": {"description": "The roadmap, phase by phase.", "start": "next"}
+  },
+  "faces": {
+    "space-grotesk": {"family": "Space Grotesk", "href": "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&family=Inter:wght@400;600&display=swap"},
+    "inter": {"family": "Inter", "href": "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&family=Inter:wght@400;600&display=swap"}
+  },
+  "designSystems": []
+}

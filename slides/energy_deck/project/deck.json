@@ -1,0 +1,67 @@
+{
+  "v": 5,
+  "attachments": {},
+  "cover": "cover",
+  "createdOnFiles": {
+    "at": "2026-11-27T13:30:00Z",
+    "v": 1
+  },
+  "designSystems": [],
+  "faces": {
+    "inter": {
+      "family": "Inter",
+      "href": "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap"
+    },
+    "jetbrains-mono": {
+      "family": "JetBrains Mono",
+      "href": "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap"
+    },
+    "space-grotesk": {
+      "family": "Space Grotesk",
+      "href": "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap"
+    }
+  },
+  "format": {
+    "shared": [
+      "project/deck.css"
+    ],
+    "v": 1
+  },
+  "lists": "css",
+  "order": [
+    "cover",
+    "circuit",
+    "power",
+    "equations",
+    "tout",
+    "inputs",
+    "energy",
+    "conclusions",
+    "hypotheses"
+  ],
+  "sections": {
+    "s0": {
+      "description": "What the energy balance computes, from the electrical power to the river water.",
+      "start": "cover"
+    },
+    "s1": {
+      "description": "The cooling circuit and where its sensors sit.",
+      "start": "circuit"
+    },
+    "s2": {
+      "description": "The model: power terms, hot and cold sides of the exchanger, inputs and assumptions.",
+      "start": "power"
+    },
+    "s3": {
+      "before": null,
+      "description": "Results: Tout estimated from U·I, raw and with a fitted lag.",
+      "seq": 0,
+      "start": null
+    },
+    "s4": {
+      "description": "Results and conclusions: the energy balance on both sides of the exchanger, and how to close it.",
+      "start": "energy"
+    }
+  },
+  "title": "M9 cooling: energy balance model"
+}

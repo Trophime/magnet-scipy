@@ -1,0 +1,12 @@
+<section id="electrical">
+<p class="eyebrow">2 · Measuring prediction quality</p>
+<h2>Voltage error: insert 0.5 %, Bitters 1.3 %</h2>
+<img class="figure" src="/_blob/ae82dcf59be6f4c145ad42deafe2d208" alt="Voltage RMSE as a percentage of full scale for each run: insert M23072801 around 0.3 to 0.9 percent, Bitters 0.8 to 3.5 percent" style="height:400px;">
+<div class="cards" style="grid-template-columns:1fr 1fr 1fr 1fr;">
+<div class="card"><p>Insert current</p><p class="num num-blue" style="font-size:56px;">6.2 A</p></div>
+<div class="card"><p>Insert voltage</p><p class="num num-blue" style="font-size:56px;">2.0 V</p></div>
+<div class="card"><p>Bitters current</p><p class="num num-orange" style="font-size:56px;">12.5 A</p></div>
+<div class="card"><p>Bitters voltage</p><p class="num num-orange" style="font-size:56px;">5.0 V</p></div>
+</div>
+<aside>Medians over the runs, LSODA, excluding the C7 trip run; the percentages are RMSE divided by the run's maximum voltage. Current errors are small in relative terms (0.02 % and 0.05 % of full scale) because the PID tracks the reference; the voltage is where the model shows. The Bitters voltage error is 2.4 times the insert's in relative terms, with a systematic positive bias of about 4 V: the model needs more voltage than the magnet. The worst Bitters cases are the C1 runs, Bitters alone at low field.</aside>
+</section>

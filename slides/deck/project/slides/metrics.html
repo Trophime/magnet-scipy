@@ -1,0 +1,31 @@
+<section id="metrics">
+<p class="eyebrow">2 · Measuring prediction quality</p>
+<h2>Metrics per physics, for every run</h2>
+<div class="cards" style="flex:1;">
+<div class="card rise" style="--i:0;">
+<h3>Electrical</h3>
+<p>Current and voltage per magnet: RMSE, bias, max error, RMSE / full scale (NRMSE).</p>
+</div>
+<div class="card rise" style="--i:1;">
+<h3>Numerical</h3>
+<p>Distance to a tight-tolerance reference solve: separates solver error from model error.</p>
+</div>
+<div class="card rise" style="--i:2;">
+<h3>Thermal</h3>
+<p>Mixed outlet Tout from U·I, flow, Tin, HP, BP vs the pupitre Tout: raw RMSE, then lag L, gain k and time constant τ.</p>
+</div>
+<div class="card rise" style="--i:3;">
+<h3>Hydraulic</h3>
+<p>Water flow params (pump law, flow, HP, BP vs current) against the measured hydraulics, per run and per mode.</p>
+</div>
+<div class="card rise" style="--i:4;">
+<h3>Events</h3>
+<p>Residual around each Default or Spike capture vs windows at the same current: AUC (area under the ROC curve), 0.5 is chance.</p>
+</div>
+<div class="card rise" style="--i:5;">
+<h3>Tooling</h3>
+<p>bench_campaign.py, plot_campaign_cooling.py and the magnet-scipy-viewer: CSV tables and one figure set per run.</p>
+</div>
+</div>
+<aside>Each metric answers one question. Electrical: does the model reproduce the circuit? Numerical: is the solver good enough? Thermal: does the dissipated power, through the water, explain the measured outlet temperature? Hydraulic: do the water flow parameters describe the pumps and the circuit? Events: does the residual stand out when something happens? All of it is produced by scripts, for every run, without solving again.</aside>
+</section>

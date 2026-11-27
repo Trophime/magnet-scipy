@@ -1,0 +1,20 @@
+<section id="stops">
+<p class="eyebrow">3 · Detecting anomalies</p>
+<h2>Two fast stops that no capture file recorded</h2>
+<div class="split-wide" style="grid-template-columns:1.4fr 1fr;">
+<img class="figure" src="/_blob/ccf7a7fa3955e4387b70f3fe93412bcd" alt="Runs C1_231012 and C1_231013, Bitters alone: current falls from 11 kA at minus 2 kA per second, measured follows until the voltage reaches 0 V, then decays freely with tau 1.3 s while the prediction reaches zero at once; the predicted voltage dips to minus 17 V, the measured voltage stays at 0 V" style="height:600px;">
+<div class="col">
+<div class="card">
+<p>Residual at the end of the drop</p>
+<p class="num num-orange">~800 A</p>
+<p>for about 10 s, on both days</p>
+</div>
+<ul class="points">
+<li>Bitters alone, 12 and 13 Oct 2023: a fast ramp-down from ~11 kA in the middle of a ramp</li>
+<li>No Default capture, nothing in the pupitre log</li>
+<li>Measured U stops at 0 V and I decays with τ = 1.3 s; the model asks for −17 V</li>
+</ul>
+</div>
+</div>
+<aside>Scanning every run for residual excursions outside Default and Spike captures leaves, after the PID start-up transient and the small offsets at ramp corners, exactly these two episodes. On both days, with the Bitters alone, the reference drops from about 11 kA to zero at about 2 kA per second in the middle of a ramp. The magnet follows the drop until the supply voltage reaches zero; the supply cannot go negative, so the current then decays freely with the Bitters' L over R, 1.3 seconds. The model has no voltage limit and pulls the current down at once, asking for minus 17 volts: hence a residual of about 800 A for ten seconds. Two lessons: the residual finds operating events that neither pigbrother nor the pupitre log recorded; and the same stop at the same current on two consecutive days looks like an interlock or an operating limit for Bitters-alone runs, to ask the operators. Adding the supply's voltage limits to the model would make the tail predicted, leaving the stop itself as the event.</aside>
+</section>

@@ -1,0 +1,14 @@
+<section id="data-issues" class="alt">
+<p class="eyebrow">3 · Detecting anomalies</p>
+<h2>Faults found in the data along the way</h2>
+<table class="data" style="font-size:26px;">
+<tr><th style="width:30%;">Found</th><th style="width:70%;">What it is</th></tr>
+<tr><td>Frozen DCCT</td><td>C7, 19 Sep 2023: the insert current stays at ~21 kA after the trip while the magnet is off</td></tr>
+<tr><td>Stuck or limited signals</td><td>Rpm2 reads 200 rpm on 25 Oct 2023; M10 Flow2 drops to zero since 2019; M9 Flow1 clamped at 150 l/s in 2025</td></tr>
+<tr><td>Different pump law</td><td>Bitters alone (NORMAL, 6 Sep 2023): pumps reach full speed at ~22 kA instead of ~27 kA</td></tr>
+<tr><td>Mislabelled runs</td><td>C3 “ECO vs NORMAL”: both runs are ECO when the mode is inferred shot by shot from the supply currents</td></tr>
+<tr><td>Wrong reference files</td><td>3 hand-filled flow params files with Vp0 and Vpmax swapped, flow and pressure never fitted</td></tr>
+<tr><td>Time bases</td><td>Pupitre vs pigbrother clocks differ by 8.4 s; capture files are named after the end of the capture (90 s for a Default)</td></tr>
+</table>
+<aside>None of these was looked for: each showed up as a residual that did not make sense. They matter for any automatic detection: a frozen sensor or a mislabelled mode would otherwise be read as a magnet anomaly. The time-base issues matter too: a Default line drawn at the file-name time is up to 90 seconds away from the event.</aside>
+</section>

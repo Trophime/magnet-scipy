@@ -1,0 +1,20 @@
+<section id="hypotheses">
+<h2>Hypotheses to close the energy balance</h2>
+<table class="data" style="font-size:24px;">
+<tr><th style="width:32%;">Hypothesis</th><th style="width:28%;">Effect</th><th style="width:40%;">How to test</th></tr>
+<tr><td>H1 · Flow1 and Flow2 read about 11 % low</td><td>k_cal 0.89 → 1.00</td><td>Clamp-on ultrasonic meter on one branch; pump curves</td></tr>
+<tr><td>H2 · tsb − teb has a 0.8 K offset</td><td>−1.0 to −1.2 MW on Q_cold</td><td>Calibrate or swap teb and tsb; compare with SUPERVISION</td></tr>
+<tr><td>H3 · debitbrut reads about 10 % high</td><td>The cold gain of 1.12 left after H1 and H2</td><td>Calibrate the river flowmeter; check it against the relay staging</td></tr>
+<tr><td>H4 · Flow_Alim is not 30 l/s</td><td>± 0.5 MW at most</td><td>Clamp-on meter on the supply loop (PA1–PA3)</td></tr>
+<tr><td>H5 · Some heat never reaches the water</td><td>Busbars: 0.2–0.35 MW</td><td>Already out of the hot-side target</td></tr>
+</table>
+<div class="card" style="background:#e3ecf7;">
+<p style="font-size:28px; line-height:1.4;"><b>Next step:</b> rerun the balance on a 2026 run with SUPERVISION data. Finer teb and tsb separate H2 from H3; the independent ted and tsd tell whether H1 is a flow or a temperature error.</p>
+</div>
+<aside>H1: the gain on the magnet side. Both flowmeters reading about 11 % low would bring k_cal to 1 on every long plateau. Pump curves help: Flow1 and Flow2 are proportional to the pump speeds through the origin, 48 and 41.5 l/s per 1000 rpm, which a pump datasheet can confirm.
+H2: with the magnet off and the pumps running, tsb − teb stays at 0.80 K on both housings, every year from 2021 to 2026, whatever the river flow. A constant temperature difference with no heat input is a sensor offset. Removing it takes 1.0 to 1.2 MW off Q_cold at any power.
+H3: after H1 and H2, the cold side is still 12 % above the hot side. The river flowmeter is the remaining candidate.
+H4: the supply loop has no flowmeter. The flow that carries P_alim is 25 to 44 l/s against the 30 l/s assumed, so its error is at most half a megawatt.
+H5: the busbars are cooled by the hall air. Their losses are in Ptot but in no water balance, and the model already leaves them out.
+Next step: the SUPERVISION export covers June to November 2026 only, so the campaign runs cannot use it. A 2026 run with --bdd gives teb and tsb at finer resolution and ted and tsd as independent hot-side sensors.</aside>
+</section>

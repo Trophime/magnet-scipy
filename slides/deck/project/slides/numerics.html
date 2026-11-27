@@ -1,0 +1,20 @@
+<section id="numerics" class="alt">
+<p class="eyebrow">1 · Very fast simulations</p>
+<h2>Solver error is 1000× below model error</h2>
+<div class="split-wide">
+<img class="figure" src="/_blob/26de44b76a02282bf8c24cc3012640f7" alt="Run C0_231017: reference solution vs measurement for current and voltage of both magnets, and the deviation of BDF, LSODA and Radau from the reference" style="height:600px;">
+<div class="col">
+<div class="card">
+<p>LSODA vs a tight reference solve</p>
+<p class="num num-blue">≤ 5 mA</p>
+<p>and ≤ 0.06 V, all 23 runs</p>
+</div>
+<div class="card">
+<p>Model vs measurement</p>
+<p class="num">4–46 A</p>
+<p>and 1–8.5 V RMSE</p>
+</div>
+</div>
+</div>
+<aside>Each run was also solved once at very tight tolerance as a reference (Radau, rtol 1e-10, or 1e-9 on long runs), so the solver's own error can be separated from the model error. At rtol 1e-6, LSODA stays within a few milliamps and a few hundredths of a volt of the reference, while the model differs from the measurements by amps and volts. Radau at 1e-6 overshoots at the corners of the reference current, up to 2 A and 25 V: the spikes in the figure, run C0_231017. Tightening LSODA to 1e-8 costs three times the time and leaves the error against the data unchanged.</aside>
+</section>

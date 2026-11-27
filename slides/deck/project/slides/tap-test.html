@@ -1,0 +1,31 @@
+<section id="tap-test" class="alt">
+<p class="eyebrow">5 · Perspectives</p>
+<h2>Per-tap test on C9: 11 % of the spikes seen</h2>
+<div class="split" style="grid-template-columns:1.1fr 1fr;">
+<div class="col">
+<table class="data" style="font-size:26px;">
+<tr style="text-align:left;"><th style="width:34%;">Archive channel</th><th style="width:22%; text-align:right;">Noise σ</th><th style="width:16%; text-align:right;">AUC</th><th style="width:28%; text-align:right;">Spikes seen</th></tr>
+<tr><td><b>Interne7</b></td><td style="text-align:right;">0.019 V</td><td style="text-align:right;"><b>0.71</b></td><td style="text-align:right;"><b>11 %</b></td></tr>
+<tr><td>Interne1–4</td><td style="text-align:right;">0.002–0.017 V</td><td style="text-align:right;">0.56–0.61</td><td style="text-align:right;">4–9 %</td></tr>
+<tr><td>Interne5–6, Externe1–2</td><td style="text-align:right;">0.02–0.035 V</td><td style="text-align:right;">0.52–0.58</td><td style="text-align:right;">≤ 0.4 %</td></tr>
+<tr><td>ALL_internes</td><td style="text-align:right;">0.105 V</td><td style="text-align:right;">0.50</td><td style="text-align:right;">0.3 %</td></tr>
+</table>
+<table class="data" style="font-size:26px;">
+<tr style="text-align:left;"><th style="width:50%;">Spike peak on Interne7 (4.8 kHz)</th><th style="width:22%; text-align:right;">Spikes</th><th style="width:28%; text-align:right;">Seen in Archive</th></tr>
+<tr><td>under 2 V</td><td style="text-align:right;">352</td><td style="text-align:right;">4 %</td></tr>
+<tr><td>2 to 5 V</td><td style="text-align:right;">583</td><td style="text-align:right;">15 %</td></tr>
+<tr><td>13.8 V, the largest</td><td style="text-align:right;">1</td><td style="text-align:right;">yes</td></tr>
+</table>
+<p class="small">No model: each channel vs its 0.25 s rolling median, the best smooth baseline, so an upper bound for a tap model. 1 s windows at the same current; seen = above the level of 0.1 % false alarms, about 3.6 per hour.</p>
+</div>
+<div class="col">
+<ul class="points">
+<li>All 936 spikes are on Interne7: a local phenomenon, in one section of the insert</li>
+<li>The tap does better than the total (AUC 0.71 vs 0.50), but most spikes average out in the 8.3 ms blocks</li>
+<li>Interne1–4 respond too at the spike times: coupling or common pickup, to check on the 4.8 kHz captures</li>
+<li>For pigbrother: also store the min and max of each 8.3 ms block. Every spike would then show at full amplitude, at 120 Hz</li>
+</ul>
+</div>
+</div>
+<aside>This is the test promised on the previous slide, done without any model, so it gives the best a tap model could reach on the Archive. Each Archive channel is compared with its own rolling median; the capture windows of the 936 C9 spikes are compared with one-second windows at the same current. First finding: every spike is on Interne7, so this is a local phenomenon in one section, worth a look by itself. On its own tap, the Archive lifts the AUC from 0.50 on the total to 0.71, and sees 11 percent of the spikes at about 3.6 false alarms per hour: a real gain, but most spikes, a couple of volts for a few milliseconds, are averaged out in the 8.3 millisecond blocks. The other insert taps also move a little at the spike times; the captures will tell whether that is magnetic coupling or common pickup. The most effective step is on the acquisition side: storing the minimum and maximum of each block next to the mean would make every spike visible in the Archive at no extra rate.</aside>
+</section>

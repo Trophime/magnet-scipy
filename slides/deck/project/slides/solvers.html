@@ -1,0 +1,26 @@
+<section id="solvers">
+<p class="eyebrow">1 · Very fast simulations</p>
+<h2>Stiff problem: implicit solvers win</h2>
+<div class="split">
+<div class="col">
+<h3>All 23 runs, rtol 10⁻⁶</h3>
+<table class="data">
+<tr><th style="width:44%;">Solver</th><th style="width:28%; text-align:right;">Wall time</th><th style="width:28%; text-align:right;">vs LSODA</th></tr>
+<tr><td>LSODA (default)</td><td style="text-align:right;">26 min</td><td style="text-align:right;">1×</td></tr>
+<tr><td>BDF</td><td style="text-align:right;">34 min</td><td style="text-align:right;">1.3×</td></tr>
+<tr><td>Radau</td><td style="text-align:right;">78 min</td><td style="text-align:right;">3.0×</td></tr>
+</table>
+<p class="small">LSODA is fastest on 18 of 23 runs; BDF edges it on a few long, quiet runs.</p>
+</div>
+<div class="col">
+<h3>First 1100 s of one run</h3>
+<table class="data">
+<tr><th style="width:44%;">Solvers</th><th style="width:28%; text-align:right;">Wall time</th><th style="width:28%; text-align:right;">RAM</th></tr>
+<tr><td>RK45, RK23, DOP853</td><td style="text-align:right;">30–50 min</td><td style="text-align:right;">1.1–2.2 GiB</td></tr>
+<tr><td>Radau, BDF, LSODA</td><td style="text-align:right;">5–25 s</td><td style="text-align:right;">~175 MiB</td></tr>
+</table>
+<p class="small">Explicit methods are limited by stability, not accuracy. The trip run C7 went from 98 min (RK45) to 2.8 min.</p>
+</div>
+</div>
+<aside>Wall times are single-threaded, one run at a time, from benchmarks/bench_campaign.py. The explicit methods are limited by stability, not accuracy: the electrical time constants are short compared with the hour-long runs. LSODA switches between stiff and non-stiff methods automatically, which is why it is the default in magnet-scipy now.</aside>
+</section>

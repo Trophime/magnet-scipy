@@ -1,0 +1,22 @@
+{
+  "v": 5,
+  "createdOnFiles": {"v": 1, "at": "2026-11-19T15:00:00Z"},
+  "lists": "css",
+  "format": {"v": 1, "shared": ["project/deck.css"]},
+  "title": "M9 campaign: fast simulation and anomaly detection",
+  "cover": "cover",
+  "order": ["cover", "context", "speed", "solvers", "numerics", "metrics", "electrical", "tout", "flow", "anomalies", "trip", "stops", "drift", "spikes", "spike-zoom", "detectability", "data-issues", "bitters", "weak-points", "next", "taps", "tap-test", "m8-screen", "summary"],
+  "sections": {
+    "s0": {"description": "What was simulated, and against which data.", "start": "cover"},
+    "s1": {"description": "A stiff solver makes the simulations very fast without losing accuracy.", "start": "speed"},
+    "s2": {"description": "Metrics measure the quality of the predictions: electrical, thermal, hydraulic.", "start": "metrics"},
+    "s3": {"description": "Deviations from the predictions reveal anomalies, within the limits of the data.", "start": "anomalies"},
+    "s4": {"description": "Weak points of the current approach.", "start": "bitters"},
+    "s5": {"description": "Perspectives, including voltage taps in the model and M8 with an eddy-current screen.", "start": "next"}
+  },
+  "faces": {
+    "space-grotesk": {"family": "Space Grotesk", "href": "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&family=Inter:wght@400;600&display=swap"},
+    "inter": {"family": "Inter", "href": "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&family=Inter:wght@400;600&display=swap"}
+  },
+  "designSystems": []
+}

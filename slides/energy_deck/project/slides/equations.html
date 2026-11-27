@@ -1,0 +1,39 @@
+<section id="equations">
+<h2>Hot side and cold side of the heat exchanger</h2>
+<div class="cols">
+<div class="card rise" style="--i:0;">
+<h3>Hot side: main and supply loops</h3>
+<p class="eq">Tin = (Tin1 + Tin2) / 2</p>
+<p class="eq">Tout_est = Tin + (P_magnet + P_hyd) / (ρcp × (Flow1 + Flow2))</p>
+<p class="note">then delayed by L = 22 s and low-pass filtered, τ = 19 s</p>
+<p class="eq">k_cal = ρcp × (Flow1 + Flow2) × (Tout − Tin) / (P_magnet + P_hyd)</p>
+<p class="eq">Q_hot = ρcp × [(Flow1 + Flow2) × (Tout − Tin) + Flow_Alim × (TAlimout − Tin)]</p>
+</div>
+<div class="card rise" style="--i:1;">
+<h3>Cold side: river water</h3>
+<p class="eq">Q_cold = ρcp × debitbrut / 3600 × (tsb − teb)</p>
+<p class="note">debitbrut in m³/h; teb and tsb to 0.1 K in the pupitre. SUPERVISION records them finer, but only since June 2026.</p>
+<p class="eq">ρcp = 4.17 × 10⁶ J/(m³·K)</p>
+</div>
+</div>
+<div class="cards-3">
+<div class="card rise" style="--i:2;">
+<p class="check">k_cal = 1</p>
+<p class="note">The magnet water carries the magnet and pump power.</p>
+</div>
+<div class="card rise" style="--i:3;">
+<p class="check">Q_hot = Q_cold</p>
+<p class="note">The exchanger passes on what the hot side brings.</p>
+</div>
+<div class="card rise" style="--i:4;">
+<p class="check">Q_cold ≤ Ptot</p>
+<p class="note">The river takes no more heat than the electricity used.</p>
+</div>
+</div>
+<aside>Tin is the plain mean of Tin1 and Tin2: both sensors see the same exchanger outlet water, and their 0.5 K difference is a sensor offset.
+The Tout estimate adds the magnet power and the hydraulic power of the pumps to the inlet temperature, at the measured magnet flow. The delay and time constant were measured on run 2023.09.16.
+k_cal is the measured temperature rise over the estimated one, on steady plateaus.
+Q_hot is the heat the exchanger’s hot side gives up: the magnet water from Tout and the supply water from TAlimout, both cooled back to Tin. Flow_Alim is assumed, 30 l/s.
+Q_cold is the heat the river takes away.
+The three checks at the bottom are what a closed balance must satisfy. They are the questions for the results that follow.</aside>
+</section>

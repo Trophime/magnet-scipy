@@ -1,0 +1,18 @@
+<section id="flow" class="alt">
+<p class="eyebrow">2 · Measuring prediction quality</p>
+<h2>Hydraulics: flow laws checked per run</h2>
+<div class="split-wide">
+<img class="figure" src="/_blob/0445134afecdde6faf4782222a952af6" alt="Run C0_230916: pump speed, flow, inlet pressure and back pressure of the insert and the Bitters, measured vs the flow params model over time" style="height:600px;">
+<div class="col">
+<table class="data" style="font-size:26px;">
+<tr><th style="width:40%;">RMS, ECO</th><th style="width:30%; text-align:right;">Insert</th><th style="width:30%; text-align:right;">Bitters</th></tr>
+<tr><td>Pump [rpm]</td><td style="text-align:right;">0.25</td><td style="text-align:right;">0.30</td></tr>
+<tr><td>Flow [l/s]</td><td style="text-align:right;">2.1</td><td style="text-align:right;">0.55</td></tr>
+<tr><td>HP [bar]</td><td style="text-align:right;">0.31</td><td style="text-align:right;">0.13</td></tr>
+<tr><td>BP [bar]</td><td style="text-align:right;">0.27</td><td style="text-align:right;">0.27</td></tr>
+</table>
+<p class="small">Pump speed is a set point computed from the current, so it fits to a fraction of an rpm. Fits refitted with the clamped model after fixing python_magnetcooling. BP is held constant, while the measured BP rises with the total flow.</p>
+</div>
+</div>
+<aside>The water flow params describe the pump speed, flow and inlet pressure as functions of the current, saturating above Imax (about 27 kA for both magnets). The table pools all ECO samples of the 20 runs with hydraulics. The insert flow error is mostly a shift between two periods, shown two slides later. Back pressure is the one quantity the model gets structurally wrong: measured, it follows BP0 plus a term in the square of the housing's total flow.</aside>
+</section>

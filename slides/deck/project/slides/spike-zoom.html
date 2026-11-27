@@ -1,0 +1,20 @@
+<section id="spike-zoom" class="alt">
+<p class="eyebrow">3 · Detecting anomalies</p>
+<h2>Zoom on the largest C9 spike</h2>
+<div class="split-wide" style="grid-template-columns:1.25fr 1fr;">
+<img class="figure" src="/_blob/0e7fbedd1a4f4bc220405956804e4363" alt="Largest C9 spike: (a) insert voltage over 6 s, predicted at 1 Hz near 356.5 V, measured at 1 Hz and in the 120 Hz Archive near 354.8 V, the 4.8 kHz capture shows a sub-millisecond peak to 358 V; (b) tap Interne7 over the 1 s capture, a spike to 80 V from 67 V, the Archive steps barely move; (c) 25 ms zoom: a 6 ms dip of minus 4.7 V then a peak of plus 13.8 V decaying in about 3 ms; the Archive values, means of 8.3 ms blocks, show minus 1 V then plus 0.4 V" style="height:620px;">
+<div class="col">
+<div class="card">
+<p>Tap Interne7, 4 Aug 2024, t = 4885 s</p>
+<p class="num num-orange">+13.8 V</p>
+<p>after a −4.7 V dip, about 10 ms in all</p>
+</div>
+<ul class="points">
+<li>Each Archive value is the mean of 40 capture samples (8.3 ms): on the tap, −1 V then +0.4 V; the dip and the peak average out</li>
+<li>Insert total: +3.5 V for under 1 ms at 4.8 kHz, about 1 V in the Archive</li>
+<li>At 1 Hz, measured and predicted stay flat: their gap is the 1.7 V model bias</li>
+</ul>
+</div>
+</div>
+<aside>This is the largest of the 936 C9 spikes, found by scanning every capture for the biggest excursion on tap Interne7. Panel a: the insert total voltage over 6 seconds. The prediction, at 1 Hz, sits 1.7 V above the measurement, which is the model's usual bias at this current; neither the 1 Hz measurement nor the prediction moves at the spike. Panel b: the tap over the 1-second capture, with the Archive. Panel c: 25 milliseconds around the peak. The event is a 6 ms dip followed by a sharp peak that decays in about 3 ms. The Archive is not a sample of the 4.8 kHz signal but the mean of each block of 40 samples, 8.3 milliseconds, which we checked on the captures to a few millivolts. So the spike is never missed, it is averaged: the dip gives minus 1 volt in one block, the peak plus 0.4 volt in the next. What reaches the Archive is the net area of the event, and a dip followed by a peak largely cancels. The Overview, at 1 Hz, is derived from the Archive in turn. The prediction would stay smooth at any sampling rate, since its input is a piecewise-linear reference; the next slide explains why the residual cannot see such events.</aside>
+</section>

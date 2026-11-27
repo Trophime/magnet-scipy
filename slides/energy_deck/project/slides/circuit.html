@@ -1,0 +1,67 @@
+<section id="circuit">
+<h2 style="position:absolute; left:128px; top:128px; width:900px;">The M9 cooling circuit</h2>
+<p class="legend" style="left:1060px; top:150px; width:732px; text-align:right;"><b class="c-blue">—</b> cooled water (Tin) · <b class="c-orange">—</b> heated water · <b class="c-green">—</b> river water</p>
+<!-- nodes (section px): river 128,400,240,320 · hx 488,240,260,640 · pump1 928,240,240,110 · pump2 928,410,240,110 · aux 928,580,680,110 · insert 1308,240,400,110 · bitters 1308,410,400,110 · junction 928,770,280,110 · tout 1308,770,300,110 · return x=1758 · bus x=828 -->
+<div class="node node-river" style="left:128px; top:400px; width:240px; height:320px;">
+<p class="nt">River water</p>
+<p class="ns">debitbrut [m³/h]</p>
+<p class="ns">pumps staged on Ptot</p>
+</div>
+<div class="node node-hx" style="left:488px; top:240px; width:260px; height:640px;">
+<p class="nt">Main heat exchanger</p>
+<p class="ns">hot side: Flow1 + Flow2 + Flow_Alim</p>
+<p class="ns">cold side: debitbrut</p>
+</div>
+<div class="node" style="left:928px; top:240px; width:240px; height:110px;">
+<p class="nt">Pump 1</p>
+<p class="ns">Rpm1 · HP1</p>
+</div>
+<div class="node" style="left:928px; top:410px; width:240px; height:110px;">
+<p class="nt">Pump 2</p>
+<p class="ns">Rpm2 · HP2</p>
+</div>
+<div class="node node-aux" style="left:928px; top:580px; width:680px; height:110px;">
+<p class="nt">Power supplies A1–A4 + transformers</p>
+<p class="ns">pumps PA1–PA3 · no flowmeter (≈ 30 l/s)</p>
+</div>
+<div class="node" style="left:1308px; top:240px; width:400px; height:110px;">
+<p class="nt">Insert (GR1)</p>
+<p class="ns">Flow1 · Tin1 · U·I</p>
+</div>
+<div class="node" style="left:1308px; top:410px; width:400px; height:110px;">
+<p class="nt">Bitters (GR2)</p>
+<p class="ns">Flow2 · Tin2 · U·I</p>
+</div>
+<div class="node" style="left:928px; top:770px; width:280px; height:110px;">
+<p class="nt">Junction</p>
+<p class="ns">Tout + TAlimout</p>
+</div>
+<div class="node" style="left:1308px; top:770px; width:300px; height:110px;">
+<p class="nt">Magnet outlet</p>
+<p class="ns">Tout · BP</p>
+</div>
+<x-connector x1="368" y1="480" x2="488" y2="480" style="color:#1a8c63; border-width:4px"></x-connector>
+<x-connector x1="488" y1="640" x2="368" y2="640" style="color:#1a8c63; border-width:4px"></x-connector>
+<x-connector x1="748" y1="465" x2="928" y2="465" style="color:#2a78d6; border-width:4px"></x-connector>
+<x-connector x1="828" y1="295" x2="828" y2="635" head="none" style="color:#2a78d6; border-width:4px"></x-connector>
+<x-connector x1="828" y1="295" x2="928" y2="295" style="color:#2a78d6; border-width:4px"></x-connector>
+<x-connector x1="828" y1="635" x2="928" y2="635" style="color:#2a78d6; border-width:4px"></x-connector>
+<x-connector x1="1168" y1="295" x2="1308" y2="295" style="color:#2a78d6; border-width:4px"></x-connector>
+<x-connector x1="1168" y1="465" x2="1308" y2="465" style="color:#2a78d6; border-width:4px"></x-connector>
+<x-connector x1="1708" y1="295" x2="1758" y2="295" head="none" style="color:#eb6834; border-width:4px"></x-connector>
+<x-connector x1="1708" y1="465" x2="1758" y2="465" head="none" style="color:#eb6834; border-width:4px"></x-connector>
+<x-connector x1="1758" y1="295" x2="1758" y2="825" head="none" style="color:#eb6834; border-width:4px"></x-connector>
+<x-connector x1="1758" y1="825" x2="1608" y2="825" style="color:#eb6834; border-width:4px"></x-connector>
+<x-connector x1="1308" y1="825" x2="1208" y2="825" style="color:#eb6834; border-width:4px"></x-connector>
+<x-connector x1="1068" y1="690" x2="1068" y2="770" style="color:#eb6834; border-width:4px"></x-connector>
+<x-connector x1="928" y1="825" x2="748" y2="825" style="color:#eb6834; border-width:4px"></x-connector>
+<p class="wire-label c-green" style="left:378px; top:438px; width:100px;">teb</p>
+<p class="wire-label c-green" style="left:378px; top:598px; width:100px;">tsb</p>
+<p class="wire-label c-blue" style="left:756px; top:423px; width:64px;">Tin</p>
+<p class="wire-label c-orange" style="left:1078px; top:713px; width:150px;">TAlimout</p>
+<aside>Main loop: the exchanger’s hot outlet (Tin) feeds the two magnet pumps, one per branch: pump 1 and the insert on GR1 (Flow1, Tin1, HP1), pump 2 and the Bitters on GR2 (Flow2, Tin2, HP2). Flow1 and Flow2 are proportional to the pump speeds through the origin. The two branches merge at the magnet outlet, where Tout and BP are measured.
+Supply loop: drawn at the exchanger outlet, before the magnet pumps, with its own pumps PA1–PA3. It cools the converters A1–A4 and the transformers’ water/oil exchangers. All outlets merge into one collector with one sensor, TAlimout. There is no flowmeter: we assume 30 l/s.
+The supply return joins the main loop after the Tout sensor and before the exchanger. The exchanger’s hot side therefore carries Flow1 + Flow2 + Flow_Alim, at the mixed temperature of Tout and TAlimout.
+Cold side: river water, flow debitbrut in m³/h, in at teb and out at tsb. The river pumps are switched by relays on Ptot.
+Not drawn: the busbars are not water-cooled. Their losses go to the hall air.</aside>
+</section>

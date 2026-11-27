@@ -1,0 +1,45 @@
+<section id="next" class="with-footer">
+<div class="head">
+<p class="eyebrow">What is next</p>
+<h2>Four phases, each built on the one before</h2>
+</div>
+<div class="cards-4">
+<div class="card rise" style="--i:0;">
+<p class="phase">Phase 1</p>
+<h3>Per-part model</h3>
+<ul class="points">
+<li>Element voltages per part (M1)</li>
+<li>Inductance matrix from MagnetDB (F1)</li>
+<li>ODE case built from a DB record (D1)</li>
+</ul>
+</div>
+<div class="card rise" style="--i:1;">
+<p class="phase">Phase 2</p>
+<h3>Model vs measurement</h3>
+<ul class="points">
+<li>R and L, numerical vs experimental (V2, V3)</li>
+<li>Residuals classified by regime (V4)</li>
+<li>M8 with its eddy-current screen</li>
+</ul>
+</div>
+<div class="card rise" style="--i:2;">
+<p class="phase">Phase 3</p>
+<h3>Inverse problem</h3>
+<ul class="points">
+<li>JAX/diffrax with forward sensitivities (N4)</li>
+<li>Parameter identification (V5)</li>
+<li>SUNDIALS only if the benchmark says so (N5)</li>
+</ul>
+</div>
+<div class="card rise" style="--i:3;">
+<p class="phase">Phase 4</p>
+<h3>Cooling, full model</h3>
+<ul class="points">
+<li>Cooling model instead of an imposed Tin (M5)</li>
+<li>Full model: field demand → U per tap, Tout, flows (M6)</li>
+</ul>
+</div>
+</div>
+<p class="footer">Phase 0, the correct baseline, is nearly done (N2 remains). Codes refer to ROADMAP.md.</p>
+<aside>The order matters. Comparisons are per element, so the per-part model and reproducible cases from the database come first. Direct estimates of R and L then answer most of the model-vs-reality question and give the starting point for the inverse problem. Cooling closes the loop on temperature and leads to the full model: one config, one run, compared with every measured channel. Open points: where the database-facing code lives, and whether the real PID integrates bumplessly (needs CIRRUS input).</aside>
+</section>

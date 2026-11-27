@@ -1,0 +1,31 @@
+<section id="results" class="alt with-footer">
+<div class="head">
+<p class="eyebrow">What is done · first results</p>
+<h2>On M9: fast, measured, and already finding anomalies</h2>
+</div>
+<div class="cards-4">
+<div class="card rise" style="--i:0;">
+<p class="label">Speed</p>
+<p class="num">180×</p>
+<p class="txt">faster than real time: 80 h of runs in 26 min on one core; solver error 1000× below model error</p>
+</div>
+<div class="card rise" style="--i:1;">
+<p class="label">Voltage</p>
+<p class="num">0.5 %</p>
+<p class="txt">insert voltage error; Bitters 1.3 %, their resistance needs re-identifying</p>
+</div>
+<div class="card rise" style="--i:2;">
+<p class="label">Thermal</p>
+<p class="num">0.2 K</p>
+<p class="txt">Tout error, once the water transit lag is fitted</p>
+</div>
+<div class="card rise" style="--i:3;">
+<p class="label">Anomalies</p>
+<p class="num num-orange">AUC 1.0</p>
+<p class="txt">on the converter trip; an insert flow drift of 3–5 l/s found after mid-2024</p>
+</div>
+</div>
+<p class="lead">Limit: millisecond spikes on one tap are diluted in the magnet totals and stay out of reach.</p>
+<p class="footer">Source: solver benchmark on campaign M23072801 (M9), LSODA at rtol 10⁻⁶; details in the M9 campaign deck.</p>
+<aside>The numbers come from the M9 campaign deck. All 23 runs are solved in 1573 s for 80.2 h of operation. Voltage error is RMSE over full scale. The Bitters error points at their resistance, the first model fix to make. The residual already found a converter trip with a frozen DCCT, two fast stops no capture recorded, and a slow insert flow drift. The honest limit: spikes of a few milliseconds on one tap.</aside>
+</section>

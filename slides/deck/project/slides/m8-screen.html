@@ -1,0 +1,26 @@
+<section id="m8-screen" class="alt">
+<p class="eyebrow">5 · Perspectives</p>
+<h2>M8 with an eddy-current screen: one more, passive, circuit</h2>
+<div class="split">
+<div class="col">
+<h3>In the model</h3>
+<ul class="points">
+<li>The screen as a short-circuited RL circuit: L<sub>s</sub> dI<sub>s</sub>/dt + R<sub>s</sub>(T) I<sub>s</sub> = −Σ M<sub>sj</sub> dI<sub>j</sub>/dt</li>
+<li>Added to the coupled system with no source and no PID; split axially if one mode is not enough</li>
+<li>M<sub>sj</sub> from the geometry (python_magnetgeo, Feel++ cases); R<sub>s</sub>(T) from material and cooling</li>
+<li>Time constant τ<sub>s</sub> = L<sub>s</sub>/R<sub>s</sub> makes the system stiffer: recheck the solver and max step</li>
+</ul>
+</div>
+<div class="col">
+<h3>What it predicts, what it detects</h3>
+<ul class="points">
+<li>Extra voltage during ramps, growing with ramp rate, then relaxing with τ<sub>s</sub></li>
+<li>Screen Joule heating R<sub>s</sub> I<sub>s</sub>² and its share in Tout</li>
+<li>Large induced currents in a trip or fast discharge</li>
+<li>A change in τ<sub>s</sub> (cooling loss, damage) shows as a change in the post-ramp voltage residual</li>
+</ul>
+<p class="small">Needs: ramps at several rates, 120 Hz Archive around them, M8 flow params.</p>
+</div>
+</div>
+<aside>The coupled RL framework already handles several circuits through the mutual inductance matrix, so a screen is one more circuit without a supply. The new physics is in its time constant: during a ramp the screen opposes the change of flux, which shows in the supply voltages as a term proportional to ramp rate, and relaxes after the ramp with tau s. Identifying M and tau from ramps at several rates gives the parameters; afterwards the same residual becomes a health indicator of the screen. Because tau s may be short, the solver comparison should be redone on M8 before trusting the speed numbers there.</aside>
+</section>

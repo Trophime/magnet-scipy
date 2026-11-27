@@ -1,0 +1,30 @@
+<section id="conclusions" class="alt">
+<h2>Conclusions: magnet side and exchanger side</h2>
+<div class="cols">
+<div class="card rise" style="--i:0;">
+<h3>Magnet side</h3>
+<p class="check">k_cal = 0.88–0.89</p>
+<p class="note">Above 10 MW, C4 plateaus, with P_hyd; 0.78–0.86 at 1–5 MW.</p>
+<ul style="margin:0; padding-left:30px; display:flex; flex-direction:column; gap:10px; font-size:26px; line-height:1.35; color:#4a4f57;">
+<li>Not mixing: Tout is measured before the supply return joins.</li>
+<li>Not one flowmeter: single-magnet runs give the same k on either branch.</li>
+<li>Not the sensor points: ted and tsd agree with Tout and Tin within 2 % (2026 runs).</li>
+<li>Most likely: Flow1 and Flow2 read about 11 % low. Corrected, k_cal ≈ 1.00.</li>
+</ul>
+</div>
+<div class="card rise" style="--i:1;">
+<h3>Heat exchanger side</h3>
+<p class="check">Q_cold / Q_hot = 1.32–1.38</p>
+<p class="note">Long plateaus; up to 1.75 at 1.2 MW.</p>
+<ul style="margin:0; padding-left:30px; display:flex; flex-direction:column; gap:10px; font-size:26px; line-height:1.35; color:#4a4f57;">
+<li>Q_cold is 10–28 % above Ptot: more heat than electricity used.</li>
+<li>Not Flow_Alim: closing would need 120–200 l/s; its pumps give about 33 l/s.</li>
+<li>Not a pure ΔT offset: the offset needed grows from 0.9 to 4.6 K with power.</li>
+<li>Gain and offset fit all 18 plateaus: Q_cold = 1.29 × Q_hot + ρcp × debitbrut × 0.44 K, RMS 0.17 MW.</li>
+</ul>
+</div>
+</div>
+<aside>Magnet side. k_cal is the measured rise Tout − Tin over the rise expected from P_magnet + P_hyd at the measured flow. It is 0.88 to 0.89 on the long plateaus and lower at low power. Three explanations are ruled out: mixing with the supply return, because Tout is measured before the junction; a single faulty flowmeter, because single-magnet runs with the idle pump stopped give the same k on either branch; the position of the temperature sensors, because the independent SUPERVISION sensors ted and tsd agree within 2 % on 2026 runs. What remains is a common gain: both flowmeters reading about 11 % low, or a temperature span error, which this data cannot tell apart.
+Exchanger side. The cold side reads a third more than the hot side and up to 28 % more than Ptot, the total electricity used, which is impossible if M9 is the only load. The unmeasured supply flow cannot close it, and neither can a constant temperature offset. A gain on the cold side plus a small offset fits every plateau of the 2023 and 2024 runs.
+With the 0.80 K tsb − teb offset measured at rest over 2021–2026 and the hot flows divided by 0.89, the cold/hot ratio drops to 1.12, in a range of 0.96 to 1.16.</aside>
+</section>

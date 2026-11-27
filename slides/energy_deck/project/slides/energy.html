@@ -1,0 +1,24 @@
+<section id="energy">
+<h2>Energy balance on the C4 long plateaus</h2>
+<div style="display:grid; grid-template-columns:624px 1fr; gap:48px; align-items:start;">
+<img src="/_blob/dbedc020afccfff617fc7dc2416ffe02" alt="Energy balance of run 2024.07.15 over 8 hours, four panels: power terms on a log scale; measured and estimated Tout with Tin; measured and estimated TAlimout; exchanger hot side, cold side, P_magnet and Ptot. The cold side runs about 7 MW above the hot side on the 21.8 MW plateau and about 5 MW above it on the 13.7 MW plateau." style="width:624px; height:680px; object-fit:contain; border-radius:12px; background:#fcfcfb;">
+<div style="display:flex; flex-direction:column; gap:24px;">
+<h3>Plateau medians [MW]</h3>
+<table class="data">
+<tr><th style="width:34%;"></th><th style="width:22%; text-align:right;">240510</th><th style="width:22%; text-align:right;">240715 a</th><th style="width:22%; text-align:right;">240715 b</th></tr>
+<tr><td>Duration</td><td style="text-align:right;">577 min</td><td style="text-align:right;">302 min</td><td style="text-align:right;">156 min</td></tr>
+<tr><td>P_magnet</td><td style="text-align:right;">16.47</td><td style="text-align:right;">21.77</td><td style="text-align:right;">13.72</td></tr>
+<tr><td>Ptot</td><td style="text-align:right;">18.60</td><td style="text-align:right;">24.09</td><td style="text-align:right;">15.36</td></tr>
+<tr><td>Q_hot</td><td style="text-align:right;">15.91</td><td style="text-align:right;">20.97</td><td style="text-align:right;">13.38</td></tr>
+<tr><td>Q_cold</td><td style="text-align:right;">21.25</td><td style="text-align:right;">27.72</td><td style="text-align:right;">18.48</td></tr>
+<tr><td>Q_cold / Q_hot</td><td style="text-align:right;">1.34</td><td style="text-align:right;">1.32</td><td style="text-align:right;">1.38</td></tr>
+<tr><td>k_cal</td><td style="text-align:right;">0.89</td><td style="text-align:right;">0.89</td><td style="text-align:right;">0.88</td></tr>
+</table>
+<p class="small">Run 230915 (15 steps, 1.2–11.4 MW): Q_cold / Q_hot falls from 1.75 to 1.32 as power rises; k_cal 0.78–0.88.</p>
+<p class="small">Figure: run 2024.07.15, as produced by energy_balance.py. Panels, top to bottom: power terms, Tout, TAlimout, exchanger sides.</p>
+</div>
+</div>
+<aside>The figure is the output of examples/energy_balance.py for run 2024.07.15, unchanged. Top panel: the power terms on a log scale. Second: measured Tout against the estimate from P_magnet + P_hyd (delay 22 s, time constant 19 s), with Tin. Third: measured TAlimout against the estimate from the bridge losses alone, which stays far below the measurement because the transformers also heat that loop. Bottom: the exchanger hot side from the pupitre, the cold side from debitbrut and tsb − teb, with P_magnet and Ptot.
+The table gives the medians over the three long C4 plateaus, two runs. The hot side carries 96 to 98 % of P_magnet; the magnet water alone carries 88 to 89 % of P_magnet + P_hyd, which is k_cal. The cold side is a third above the hot side, and even above Ptot.
+The third C4 run, 2023.09.15, is a staircase of 15 short steps: the ratio is highest at low power.</aside>
+</section>

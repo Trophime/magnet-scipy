@@ -1,0 +1,18 @@
+<section id="trip" class="alt">
+<p class="eyebrow">3 · Detecting anomalies</p>
+<h2>Real events stand out; Default captures without an event do not</h2>
+<div class="split">
+<img class="figure" src="/_blob/db709c81ecbec8542976391d46107b73" alt="Run C7_230919: current and voltage residuals and Archive voltage of both magnets; all jump at the trip near 1805 s, inside the shaded Default capture" style="height:560px;">
+<div class="col">
+<table class="data" style="font-size:26px;">
+<tr><th style="width:52%;">Run, Default captures</th><th style="width:48%; text-align:right;">AUC of residual</th></tr>
+<tr><td>C7_230919, trip, 2</td><td style="text-align:right;">1.00</td></tr>
+<tr><td>C6_240726, 2</td><td style="text-align:right;">0.90–0.96 (current)</td></tr>
+<tr><td>C7_240716, 65, no real event</td><td style="text-align:right;">0.36–0.73</td></tr>
+</table>
+<p class="small">AUC: probability that the residual around a capture exceeds the residual in a window at the same current; 0.5 is chance.</p>
+<p>On the trip, the insert current residual reaches 21 kA: the DCCT stays frozen after the trip.</p>
+</div>
+</div>
+<aside>Each Default capture is a 90-second recording; its interval comes from the TDMS file itself, since the file name marks only its end. Around each capture, the residual is compared with windows at the same current elsewhere in the run. The trip run is unambiguous on every signal. The 65 captures of C7_240716, our negative control, are triggers without a real event, and the residual treats them as ordinary. So the residual separates real events from capture triggers.</aside>
+</section>

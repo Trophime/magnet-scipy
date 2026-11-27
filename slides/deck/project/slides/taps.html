@@ -1,0 +1,26 @@
+<section id="taps">
+<p class="eyebrow">5 · Perspectives</p>
+<h2>Proposal: voltage taps in the model</h2>
+<div class="split">
+<div class="col">
+<h3>Interne1…7, Externe1–2, predicted</h3>
+<ul class="points">
+<li>U<sub>i</sub> = R<sub>i</sub>(T)·I + Σ<sub>j</sub> M<sub>ij</sub> dI<sub>j</sub>/dt, M tabulated per tap in a CSV, insert–Bitters block included</li>
+<li>Series sections carry the circuit current: tap voltages are outputs after the solve, no new states, no extra solver cost</li>
+<li>Checks on the CSV: Σ<sub>ij</sub> M<sub>ij</sub> = L<sub>insert</sub>; the cross block sums to M<sub>insert–Bitters</sub></li>
+<li>Checks on the data: Σ Interne<sub>i</sub> = ALL_internes, Σ Externe<sub>i</sub> = ALL_externes</li>
+</ul>
+</div>
+<div class="col">
+<h3>What it brings</h3>
+<ul class="points">
+<li>Residual per tap, against the 120 Hz Archive: a local event is no longer diluted in the total (spike: 20 % of the tap, 1 % of the total)</li>
+<li>Slow local anomalies: a section heating, a cooling channel, a contact; 1 V is 2 % of a tap, 0.3 % of the insert</li>
+<li>Tap shares U<sub>i</sub>/ΣU cancel common errors: current, global R(T), part of the bias</li>
+<li>Externe1 vs Externe2: where the +3.9 V Bitters bias sits</li>
+</ul>
+<p class="small">Limit: the Archive averages 8.3 ms blocks, so short spikes are diluted in time. Next slide: what the Archive taps see of the 936 C9 spikes.</p>
+</div>
+</div>
+<aside>The proposal: predict the intermediate voltage taps, Interne1 to Interne7 and Externe1 and 2, from a tabulated inductance matrix per tap. Because the sections of a coil are in series, they carry the circuit current, so the tap voltages are computed after the solve and cost nothing in the solver. Two checks keep the matrix honest: it must sum to the coil inductance and to the insert–Bitters mutual; and the measured taps must sum to the measured totals. What it brings is mainly conditions 1 and 2 of the previous slide: each tap is compared with its own Archive channel, so a local event is no longer diluted, and slow local drifts become visible. Shares of the total cancel most common errors. With the two Bitters taps, the Bitters bias can be located. What it does not change is condition 3: the Archive still averages blocks of 8.3 milliseconds. The next slide tests, without any model, how far this can go for spikes.</aside>
+</section>
