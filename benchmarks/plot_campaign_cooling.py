@@ -5,7 +5,7 @@ saved run of one solver setting (default LSODA, rtol 1e-6) and the case's
 experiment files; nothing is solved again:
 
 - ``tout``: mixed outlet temperature estimated from U·I (simulated and
-  measured) with python_magnetcooling's ``estimate_temperature_elevation`` and
+  measured) plus the hydraulic power ``(HP - BP) * flow`` with python_magnetcooling's ``estimate_temperature_elevation`` and
   ``mixing_temp``, against the pupitre ``Tout``. Two figures per case: raw (no
   lag) and fit (``Tout = Tin_mix + k F_tau[cTout - Tin_mix](t - L)`` fitted per
   case, parameters in the title).
@@ -146,7 +146,12 @@ def _lowpass(y: np.ndarray, tau: float, dt: float) -> np.ndarray:
 
 
 def calorimetric_tout(inp: dict, kind: str) -> pd.DataFrame:
-    """Mixed outlet temperature from U·I, on the pupitre time grid of the case window.
+    """Mixed outlet temperature from U·I and pump work, on the pupitre time grid of the case window.
+
+    The power heating each group's water is ``U·I + P_hyd``, with
+    ``P_hyd = (HP - BP) * flow`` the hydraulic power dissipated by friction
+    between the pressure taps (measured pupitre hydraulics), as in
+    ``examples/energy_balance.py``.
 
     Parameters
     ----------
@@ -159,8 +164,8 @@ def calorimetric_tout(inp: dict, kind: str) -> pd.DataFrame:
     -------
     :class:`~pandas.DataFrame`
         ``time`` [s], ``tout`` (pupitre) [°C], ``tin_mix`` (flow-weighted
-        inlet) [°C], ``ctout`` (estimate) [°C]. An idle magnet adds no power;
-        its water still enters the mix.
+        inlet) [°C], ``ctout`` (estimate) [°C]. An idle magnet adds only its
+        ``P_hyd``; its water still enters the mix.
     """
     from python_magnetcooling.heatexchanger_primary import (
         estimate_temperature_elevation,
@@ -178,6 +183,7 @@ def calorimetric_tout(inp: dict, kind: str) -> pd.DataFrame:
             if inp["group"].get(c["id"]) == gr:
                 tp, p = _power(c, kind)
                 power = np.interp(df["time"].to_numpy(), tp, p, left=0.0, right=0.0)
+        power = power + 1e2 * (df["hp"] - df["bp"]).to_numpy() * df["flow"].to_numpy()  # bar·l/s -> W
         tin = df["tin"].to_numpy(float)
         out = tin.copy()
         for k in np.flatnonzero((power > 1e3) & (df["flow"].to_numpy() > 0)):
