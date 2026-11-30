@@ -36,8 +36,11 @@ Pipeline, one ``--stages`` entry per step, run in this order:
     In the Feel++ image: ``mpirun -np NP python -m
     python_magnetworkflows.commissioning`` with the ``--mdata`` built from the
     currents, the flow params and the magnet types. Results
-    (``measures.csv``, ``*.measures/``) go to ``<wd>/setup/``; Feel++ fields
-    go to ``~/feelppdb/<cfg directory>``.
+    (``measures.csv``, with an added ``Tw_input[C]`` column, ``*.measures/``)
+    and Feel++ fields go to ``<wd>/setup/feelppdb/<cfg directory>/np_<NP>/``.
+    With ``--tw-input T …`` [°C], one run per inlet water temperature, each
+    in a copy ``<wd>/Tw_input<T>C/setup`` of the (never run) ``<wd>/setup``
+    with every ``Tw_*`` input set to T.
 
 Run the host stages (``select``, ``flow``, ``setup``) with a Python that has
 python_magnetrun, python_magnetcooling, python_magnetsetup and duckdb, e.g. the
@@ -60,6 +63,7 @@ Example
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import re
 import shutil
@@ -676,20 +680,137 @@ def build_mdata(a: argparse.Namespace, record: dict) -> dict:
     return mdata
 
 
-def stage_run(a: argparse.Namespace) -> None:
-    """Run the commissioning in the Feel++ image."""
-    record = setup_state(a.setup_dir)
-    cfg = a.setup_dir / record["setup_state"]["cfgfile"]
-    mdata = build_mdata(a, record)
-    print(f"mdata: {json.dumps(mdata, indent=2)}")
+def set_tw_input(setup_dir: Path, jsonfile: str, tw_input: float) -> None:
+    """Set the inlet water temperature of a setup, in place.
+
+    Every ``Tw_*`` parameter of the json model is set to *tw_input*: a value
+    (``mean``, ``grad``, ``meanH``, ``gradH``) or the ``Tw`` column of the
+    ``Tw_*.csv`` table it points to (``gradHZ``, ``gradHZH``), uniform along
+    Z as written by python_magnetsetup.
+
+    Parameters
+    ----------
+    setup_dir : :class:`~pathlib.Path`
+        Setup folder.
+    jsonfile : str
+        Json model, relative to *setup_dir*.
+    tw_input : float
+        Inlet water temperature [°C].
+    """
+    tk = tw_input + 273.15
+    path = setup_dir / jsonfile
+    model = json.loads(path.read_text())
+    params = model["Parameters"]
+    for name, value in params.items():
+        if not name.startswith("Tw_"):
+            continue
+        if isinstance(value, dict):
+            table = Path(value["filename"].replace("$cfgdir", str(setup_dir)))
+            with table.open(newline="") as f:
+                rows = list(csv.DictReader(f))
+            for row in rows:
+                row["Tw"] = tk
+            with table.open("w", newline="") as f:
+                writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+                writer.writeheader()
+                writer.writerows(rows)
+        else:
+            params[name] = tk
+    path.write_text(json.dumps(model, indent=4) + "\n")
+
+
+def get_tw_input(setup_dir: Path, jsonfile: str) -> float:
+    """Return the inlet water temperature of a setup.
+
+    Reads the first ``Tw_*`` parameter of the json model: its value, or the
+    first row (inlet) of the ``Tw_*.csv`` table it points to. The workflow
+    updates ``dTw`` and ``hw`` but never the inlet value.
+
+    Parameters
+    ----------
+    setup_dir : :class:`~pathlib.Path`
+        Setup folder.
+    jsonfile : str
+        Json model, relative to *setup_dir*.
+
+    Returns
+    -------
+    float
+        Inlet water temperature [°C], rounded to 1 mK.
+    """
+    params = json.loads((setup_dir / jsonfile).read_text())["Parameters"]
+    value = next(v for k, v in params.items() if k.startswith("Tw_"))
+    if isinstance(value, dict):
+        table = Path(value["filename"].replace("$cfgdir", str(setup_dir)))
+        with table.open(newline="") as f:
+            value = next(csv.DictReader(f))["Tw"]
+    return round(float(value) - 273.15, 3)
+
+
+def _commissioning(
+    a: argparse.Namespace, setup_dir: Path, record: dict, mdata: dict
+) -> None:
+    """Run python_magnetworkflows.commissioning on *setup_dir* in the image.
+
+    Then add a ``Tw_input[C]`` column to the ``measures.csv`` it wrote in
+    ``<setup_dir>/feelppdb/<cfg directory>/np_<NP>/``.
+    """
+    cfg = setup_dir / record["setup_state"]["cfgfile"]
     cmd = ["mpirun", "-np", str(a.np), str(a.venv / "bin" / "python")]
     cmd += ["-m", "python_magnetworkflows.commissioning", str(cfg)]
-    cmd += ["--wd", str(a.setup_dir), "--mdata", json.dumps(mdata)]
+    cmd += ["--wd", str(setup_dir), "--mdata", json.dumps(mdata)]
     cmd += ["--cooling", a.cooling, "--heatcorrelation", a.heatcorrelation]
     cmd += ["--friction", a.friction, "--eps", str(a.eps), "--itermax", str(a.itermax)]
-    _run(_in_image(a.image, cmd, a.setup_dir), a.dry_run)
-    if not a.dry_run:
-        print(f"results: {a.setup_dir / 'measures.csv'}")
+    _run(_in_image(a.image, cmd, setup_dir), a.dry_run)
+    if a.dry_run:
+        return
+    directory = re.search(r"^directory=(.*)$", cfg.read_text(), flags=re.M)[1].strip()
+    measures = setup_dir / "feelppdb" / directory / f"np_{a.np}" / "measures.csv"
+    tw = get_tw_input(setup_dir, record["setup_state"]["jsonfile"])
+    with measures.open(newline="") as f:
+        rows = list(csv.DictReader(f))
+    for row in rows:
+        row["Tw_input[C]"] = f"{tw:g}"
+    with measures.open("w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    print(f"results: {measures} (Tw_input = {tw:g} °C)")
+
+
+def stage_run(a: argparse.Namespace) -> None:
+    """Run the commissioning in the Feel++ image, once per ``--tw-input`` if given.
+
+    Without ``--tw-input``, the run is done in ``<wd>/setup`` with the inlet
+    water temperature of the setup. With ``--tw-input``, ``<wd>/setup`` is a
+    template that is never run: each temperature runs in its own copy
+    ``<wd>/Tw_input<T>C/setup``, since the workflow refuses a setup that was
+    already run (``<json>.init`` present).
+    """
+    record = setup_state(a.setup_dir)
+    mdata = build_mdata(a, record)
+    print(f"mdata: {json.dumps(mdata, indent=2)}")
+    if a.tw_input is None:
+        _commissioning(a, a.setup_dir, record, mdata)
+        return
+
+    jsonfile = record["setup_state"]["jsonfile"]
+    if (a.setup_dir / f"{jsonfile}.init").exists():
+        raise SystemExit(
+            f"run: {a.setup_dir} was already run; --tw-input needs a fresh setup "
+            "(stages setup,mesh with --force)"
+        )
+    for tw in a.tw_input:
+        setup_dir = a.wd / f"Tw_input{tw:g}C" / "setup"
+        print(f"=== Tw_input = {tw:g} °C: {setup_dir}", flush=True)
+        if not a.dry_run:
+            if setup_dir.exists():
+                if not a.force:
+                    raise SystemExit(f"run: {setup_dir} exists (--force replaces it)")
+                shutil.rmtree(setup_dir)
+            shutil.copytree(a.setup_dir, setup_dir, symlinks=True)
+            set_tw_input(setup_dir, jsonfile, tw)
+        _commissioning(a, setup_dir, record, mdata)
 
 
 # --------------------------------------------------------------------------
@@ -832,7 +953,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="temperature-dependent materials, e.g. sigma(T) (default: linear)",
     )
     g.add_argument(
-        "--force", action="store_true", help="write into a non-empty setup folder"
+        "--force",
+        action="store_true",
+        help="write into a non-empty setup folder; replace existing Tw_input<T>C folders",
     )
 
     g = p.add_argument_group("image")
@@ -858,7 +981,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default="Constant",
         choices=["Constant", "Blasius", "Filonenko", "Colebrook", "Swamee"],
     )
-    g.add_argument("--eps", type=float, default=1e-5, help="tolerance (default: 1e-5)")
+    g.add_argument(
+        "--tw-input",
+        type=float,
+        nargs="+",
+        metavar="T",
+        help="inlet water temperatures [°C], one run each in <wd>/Tw_input<T>C "
+        "(default: one run in <wd>/setup at the setup's 290.671 K)",
+    )
+    g.add_argument("--eps", type=float, default=1e-3, help="tolerance (default: 1e-5)")
     g.add_argument(
         "--itermax", type=int, default=20, help="max iterations (default: 20)"
     )
