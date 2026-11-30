@@ -57,7 +57,7 @@ Example
     $PY examples/numerical_commissioning.py --stages venv
     $PY examples/numerical_commissioning.py --wd ~/runs/M23072801 \\
         --magnet M23072801 --current M23072801=31000 --step 1000 --nsteps 31 \\
-        --model thmag_hcurl --cooling gradHZ --np 4
+        --model thmag_hcurl --nonlinear --cooling gradHZ --np 4
 """
 
 from __future__ import annotations
@@ -645,7 +645,8 @@ def build_mdata(a: argparse.Namespace, record: dict) -> dict:
     Parameters
     ----------
     a : :class:`argparse.Namespace`
-        Parsed command line (currents, steps, flow files, inductances).
+        Parsed command line (currents, steps, flow files, inductances,
+        fuzzy factors).
     record : dict
         ``setup.json`` of the target.
 
@@ -653,7 +654,8 @@ def build_mdata(a: argparse.Namespace, record: dict) -> dict:
     -------
     dict
         ``{magnet: {"value", "steplist", "type", "filter", "flow"[,
-        "inductance"]}}``; currents [A], inductance [H].
+        "inductance", "heatCorrelationFuzzyFactor"]}}``; currents [A],
+        inductance [H].
     """
     single = record["target_type"] == "magnet"
     mdata = {}
@@ -676,6 +678,8 @@ def build_mdata(a: argparse.Namespace, record: dict) -> dict:
         }
         if name in a.inductance:
             entry["inductance"] = float(a.inductance[name])
+        if name in a.fuzzy:
+            entry["heatCorrelationFuzzyFactor"] = float(a.fuzzy[name])
         mdata[name] = entry
     return mdata
 
@@ -868,6 +872,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         metavar="NAME=L",
         help="self inductance [H], needed for the mutual M",
     )
+    g.add_argument(
+        "--fuzzy",
+        type=_name_value,
+        action="append",
+        default=[],
+        metavar="NAME=F",
+        help="heat correlation fuzzy factor (default: 1.0 helix, 1.7 Bitters)",
+    )
 
     g = p.add_argument_group("select")
     g.add_argument(
@@ -999,7 +1011,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     unknown = set(a.stages) - set(STAGES)
     if unknown:
         p.error(f"unknown stages: {', '.join(sorted(unknown))}")
-    for key in ("current", "inductance", "imax", "flow"):
+    for key in ("current", "inductance", "fuzzy", "imax", "flow"):
         setattr(a, key, dict(getattr(a, key)))
     a.imax = {k: float(v) for k, v in a.imax.items()}
     a.wd = a.wd.expanduser().resolve()
