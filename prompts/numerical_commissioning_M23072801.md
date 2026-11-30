@@ -29,11 +29,11 @@ Repos involved (all under `~/github/`):
   `<prefix>R_<part>[ohm]`.
 - This is the column layout of `examples/M9_M23072801/R_14Helices.csv`
   and `R_M9Bitters_18MW.csv`. Those files hold 4 campaigns, one per
-  `Tinit` (4, 10, 14 and 20 °C):
+  inlet water temperature `Tw_input` (4, 10, 14 and 20 °C):
   - insert: 31000 → 1000 A in 1000 A steps (31 points);
   - Bitters: 33000 → 1000 A in 1000 A steps, plus a point at 100 A
     (34 points).
-- The total `R[ohm]` and `Tinit[C]` columns are added by a post-processing
+- The total `R[ohm]` and `Tw_input[C]` columns are added by a post-processing
   step that is not in the repo.
 
 ### Inductances
@@ -137,7 +137,7 @@ Singularity, with the trixie image above); `setup_simulation.py` in
      `<magnet>_<key>.measures/values.csv`.
 
    → verify: R columns are named as in `R_14Helices.csv` and
-   `R_M9Bitters_18MW.csv`; values at 31000 A, Tinit = 4 °C, are within a
+   `R_M9Bitters_18MW.csv`; values at 31000 A, Tw_input = 4 °C, are within a
    few % of the existing files.
 
    **Alternative: `python_magnetworkflows.run commissioning`**
@@ -183,7 +183,7 @@ Singularity, with the trixie image above); `setup_simulation.py` in
    - **Coolings without "H".** `mean` and `grad` always run with
      Montgomery/Constant, whatever `--hcorrelations`/`--frictions` say.
      `gradHZH` is passed to the workflow as `gradHZ`.
-   - **No Tinit sweep.** Each inlet temperature is still a separate call.
+   - **No Tw_input sweep.** Each inlet temperature is still a separate call.
    - **Errors don't stop it.** The script separates commands with `;`, so
      a failed combination does not stop the rest, and `check=True` only
      sees the exit code of the last command.
@@ -211,7 +211,7 @@ Singularity, with the trixie image above); `setup_simulation.py` in
 
 4. **Rebuild the R tables**: concatenate the `measures.csv` files of each
    campaign into `R_*.csv` (`I[A]`, element R columns, total `R[ohm]`,
-   `Tinit[C]`).
+   `Tw_input[C]`).
 
    → verify: a diff against the existing files in `examples/M9_M23072801/`.
 
@@ -239,9 +239,9 @@ Singularity, with the trixie image above); `setup_simulation.py` in
    can't be set to zero through mdata. Use magnet-only setups.
 4. **Air-box truncation.** A = 0 on the outer boundary, so L depends a
    little on the air-box size (`--air,8,6`).
-5. **Where Tinit is set.** Not found in the workflow. It is probably the
-   inlet temperature in the json model `Parameters` or in the flow_params
-   file. Check this before running step 2.
+5. **Where Tw_input is set** (resolved 2026-11-30). In the `Tw_*`
+   parameters (or the `Tw` column of `Tw_*.csv`) of the json model: see
+   the Inputs row. `Tinit` is only the initial temperature of the solid.
 6. **Bitter part names containing "H"** break the helix pairing in
    `exportResults`, which parses `int(name.split("H", 1)[1])`. `M9_Be` and
    `M9_Bi` are safe.
@@ -397,17 +397,19 @@ Steps:
    ([commissioning.py:214-228](../../python_magnetworkflows/python_magnetworkflows/commissioning.py)).
    - Validate that each magnet has either `steplist` or `step` + `stepmax`.
      Today a missing `step` gives a `KeyError` after the first solve.
-   - Record Tinit in `measures.csv`.
+   - Record Tw_input in `measures.csv`. Done on the magnet-scipy side
+     (2026-11-30): `examples/numerical_commissioning.py` adds a
+     `Tw_input[C]` column after each run.
 
 6. **Add the missing post-processing** that turns `measures.csv` into
-   `R_*.csv` (`I[A]`, R per element, total `R[ohm]`, `Tinit[C]`). It is not
+   `R_*.csv` (`I[A]`, R per element, total `R[ohm]`, `Tw_input[C]`). It is not
    in any repo.
 
 7. **Test.**
    - A regression test on a small case (the HLTEST setup,
      `examples/HLTEST.sh`).
    - The M23072801 check: reproduce `R_14Helices.csv` and
-     `R_M9Bitters_18MW.csv` at 31000 A, Tinit = 4 °C.
+     `R_M9Bitters_18MW.csv` at 31000 A, Tw_input = 4 °C.
 
 Steps 1–3 only matter if the setup is to generate commissioning runs
 automatically. For M23072801 alone, step 4 (or calling `commissioning`

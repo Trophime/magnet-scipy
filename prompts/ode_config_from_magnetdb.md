@@ -55,7 +55,7 @@ moves to the DB tables.
 <out>/<record>/
   circuits.json             # circuit level, loads with today's loader
   circuits-elements.json    # element mode, once element_voltages.md lands
-  R_<magnet>.csv            # I[A], R_<elem>[ohm]..., R[ohm], Tinit[C]  (existing format)
+  R_<magnet>.csv            # I[A], R_<elem>[ohm]..., R[ohm], Tw_input[C]  (existing format)
   <assembly>_inductances.csv (+ _pairs.csv, _summary.csv, _labels.csv)   # magnettools
   reference_GR<n>.csv       # Overview Référence_GR<n>
   Tin_GR<n>.csv             # pupitre TinH/TinB, shifted by the clock lag
@@ -108,7 +108,7 @@ there run against `test-magnetdb.duckdb`; the DB is always opened
      `python -m python_magnetworkflows.commissioning` (steplist = I grid)
      once per Tin, then converts the `measures.csv` files into
      `R_<magnet>.csv` (per element `U/I` → `R_<elem>[ohm]`, sum → `R[ohm]`,
-     `Tinit[C]`).
+     `Tw_input[C]`).
    - Cache key: (magnet, geometry sha, I/Tin grids, model options,
      flow_params). The builder only looks the table up.
    - Before writing the converter, check the `measures.csv` column names

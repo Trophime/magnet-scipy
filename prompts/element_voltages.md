@@ -21,7 +21,7 @@ Circuit level (what the ODE uses, unchanged):
 - `M_circuit = Pᵀ · M_elem · P` (so `L_A = Σ_{a,a'∈A} M_aa'`, `M_AB = Σ_{a∈A,b∈B} M_ab`)
 - `R_A = Σ_a R_a` — already the `R[ohm]` column of `R_<circuit>.csv`
   (checked: `max |Σ R_e − R| ≈ 2e-18` for both example files)
-- `T_A` is the circuit inlet temperature (`Tinit[C]`), shared by its elements
+- `T_A` is the circuit inlet temperature (`Tw_input[C]`), shared by its elements
 
 Identity: `Σ_{a∈A} U_a = u_A`. Exact in voltage mode (same `dI/dt` as the
 ODE). In PID mode it is exact against `u = R·I + M·dI/dt`, but only
@@ -35,15 +35,15 @@ approximate against the plotted PID output, which uses `np.gradient`
 `examples/M9_M23072801/R_14Helices.csv`:
 
 ```
-I[A],R_H1H2[ohm],…,R_H13H14[ohm],R[ohm],Tinit[C]
+I[A],R_H1H2[ohm],…,R_H13H14[ohm],R[ohm],Tw_input[C]
 ```
 
 This file goes in the existing `resistance_csv` key and is auto-detected.
-The element format is recognised when the columns include `I[A]`, `Tinit[C]`,
+The element format is recognised when the columns include `I[A]`, `Tw_input[C]`,
 `R[ohm]` and at least one `R_<id>[ohm]`. Otherwise the file is read in the
 current `current,temperature,resistance` format (e.g. `Rtot_14Helices.csv`).
 Element ids are taken from the `R_<id>[ohm]` headers, in column order. Each
-column goes through `create_2d_function_from_csv(csv, "I[A]", "Tinit[C]",
+column goes through `create_2d_function_from_csv(csv, "I[A]", "Tw_input[C]",
 "R_<id>[ohm]")`, the same gridded loader `resistance_csv` already uses.
 
 ### Element mutual inductances (from python3-magnettools)

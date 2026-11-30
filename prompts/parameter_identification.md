@@ -45,7 +45,7 @@ channel lists were checked in the 2023 M9 Overview TDMS files.
 | circuit voltage B | `UB` | `Tensions_Aimant/ALL_externes` | |
 | supply voltages | — | `Tensions_Alimentations/Tension_A1..A4` | (includes busbars) |
 | field | `Field` [T] | `Courants_Alimentations/Champ_magn` [**mT**] | |
-| inlet temperatures | `Tin1` (GR1 = H), `Tin2` (GR2 = B) | — | `Tinit[C]` |
+| inlet temperatures | `Tin1` (GR1 = H), `Tin2` (GR2 = B) | — | `Tw_input[C]` |
 | outlet temperature | `Tout` (mixed) | — | |
 | flows | `Flow1` (H), `Flow2` (B) [l/s] | — | |
 

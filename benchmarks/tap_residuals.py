@@ -89,13 +89,13 @@ GR = {"H": "GR1", "B": "GR2"}
 
 
 class ElementResistance:
-    """R_k(I, Tinit) [ohm] from an FE element table (linear in I, then in Tinit)."""
+    """R_k(I, Tw_input) [ohm] from an FE element table (linear in I, then in Tw_input)."""
 
     def __init__(self, table: pd.DataFrame, column: str):
-        self.temps = np.sort(table["Tinit[C]"].unique())
+        self.temps = np.sort(table["Tw_input[C]"].unique())
         self.curves = []
         for temp in self.temps:
-            sub = table[table["Tinit[C]"] == temp].sort_values("I[A]")
+            sub = table[table["Tw_input[C]"] == temp].sort_values("I[A]")
             self.curves.append((sub["I[A]"].to_numpy(), sub[column].to_numpy()))
 
     def __call__(self, current: np.ndarray, tin: np.ndarray) -> np.ndarray:

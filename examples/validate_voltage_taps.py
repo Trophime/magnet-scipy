@@ -7,7 +7,7 @@ For each voltage tap k of M9_A230801_00 (7 insert helix pairs, 2 Bitters):
 - ``M[k, c]`` is the paired magnettools matrix (``*_inductances_pairs.csv``)
   summed over the labels of circuit c (H = insert pairs, B = Bitters);
 - ``R_k(I, Tin)`` comes from the FE element tables ``R_14Helices.csv`` and
-  ``R_M9Bitters_18MW.csv`` (steady state, inlet temperature ``Tinit``).
+  ``R_M9Bitters_18MW.csv`` (steady state, inlet water temperature ``Tw_input``).
 
 Three checks against a pigbrother Archive file (120 Hz):
 
@@ -113,13 +113,13 @@ def circuit_coupling(matrix_csv: Path) -> pd.DataFrame:
 
 
 class ElementResistance:
-    """R_k(I, Tinit) [ohm] from an FE element table (linear in I, then in Tinit)."""
+    """R_k(I, Tw_input) [ohm] from an FE element table (linear in I, then in Tw_input)."""
 
     def __init__(self, table: pd.DataFrame, column: str):
-        self.temps = np.sort(table["Tinit[C]"].unique())
+        self.temps = np.sort(table["Tw_input[C]"].unique())
         self.curves = []
         for temp in self.temps:
-            sub = table[table["Tinit[C]"] == temp].sort_values("I[A]")
+            sub = table[table["Tw_input[C]"] == temp].sort_values("I[A]")
             self.curves.append((sub["I[A]"].to_numpy(), sub[column].to_numpy()))
 
     def __call__(self, current: np.ndarray, tin: np.ndarray) -> np.ndarray:
