@@ -55,11 +55,30 @@ tape depending on `detail`).
   + Σ n_S runs.
 - The energy method needs C(C+1)/2 (circuit) or K(K+1)/2 (element) runs.
 - Example M9_A230801_00: C = 2, K = 14 + 2 = 16.
-- Supras: the Axi source (`Js`) is not set yet (`supra.py`, empty TODO),
-  so Supra magnets can't be switched on until that is implemented.
+- Supras: the source is the imposed current density `Js` (Axi and 3D); the
+  switch multiplies it like any other source. In this checkout the setup
+  does not write `Js` yet (`create_params_supra` /
+  `create_materials_supra` TODOs, `supra.py:214-221`).
+- **The elements depend on the geometry** (`setup.json` → `geometry`):
+  - Axi: helices, Bitter coils, Supra parts (rings are insulators, no
+    current leads).
+  - 3D: the rings and current leads of an insert conduct, so they are
+    elements too (`rings`, `currentleads` in the YAML), unless lumped with
+    a helix. The switch stays on the magnetic source (`on · J`); J comes
+    from the unswitched electric solve, where the same current flows in
+    all the helices of an insert (series, constraint on the lead current).
+    So 3D also gives the K×K matrix in K runs. Resistances and voltages
+    come from voltage probes (`R = ΔV/I` tap to tap), not from `PowerH/I²`
+    as in Axi, so the matrix rows needed for the taps are per probe
+    segment.
+- **Integrals in cylindrical coordinates** (Axi): the measure is `dr dz`, so
+  volume integrals carry `2πr` explicitly; the expression depends on the
+  unknown (φ = r·A_θ for `mag`/`thmag`, A_θ for `*_hcurl`). Table in
+  [inductance_matrix_fem_script.md](inductance_matrix_fem_script.md).
 
-The driver computes C and K from the YAMLs, prints the run plan before
-solving, and checks the count against the switches found in the json.
+The driver computes C and K from the YAMLs and the setup geometry, prints
+the run plan before solving, and checks the count against the switches
+found in the json.
 
 ### What already exists (python_magnetsetup, `templates/cfpdes/Axi/mag`)
 
@@ -185,8 +204,12 @@ solving, and checks the count against the switches found in the json.
    `mag` users see no change.
 4. **Driver location.** magnetworkflows (recommended: it already drives Feel++ runs)
    or a magnetsetup CLI subcommand.
-5. **3D / `mag_hcurl`.** Out of scope here. The same switch + linkage idea applies,
-   with `∫ A·J dV` in H(curl).
+5. **3D / `mag_hcurl`.** Out of scope here. The same switch + linkage idea
+   applies, with `∫ A·J dV` (no 2πr) and J from the unswitched electric
+   solve (same current in all the helices of an insert). Prerequisites in
+   this checkout: no 3D magnetic model (`thmag`/`thmagel` entries empty in
+   `magnetsetup.json`), and the insert lead condition uses one shared `V0`
+   parameter, so the current of each circuit can't be imposed separately.
 
 ## Later option: single run
 

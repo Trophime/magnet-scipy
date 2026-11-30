@@ -27,6 +27,15 @@ Repos involved (all under `~/github/`):
 - Helices are summed in consecutive pairs (H1+H2, H3+H4, …), giving
   `<prefix>R_H1H2[ohm] … R_H13H14[ohm]`. Bitter parts give
   `<prefix>R_<part>[ohm]`.
+- **This is the Axi definition.** In 3D the resistances come from voltage
+  probes instead: `R_k = (V(p_k) − V(p_k+1)) / I`, with V the solved
+  electric potential at consecutive probe points, as the real voltage taps
+  measure it. The segments are then tap to tap (they may include part of
+  a ring or a lead), not one helix or one helix pair. python_magnetgeo has
+  the `Probe` object (`type: voltage_taps`, `labels`, 3D `points`; the
+  Insert/Bitters/Supras `probes` field), but python_magnetsetup doesn't
+  write probe measures yet, and the `PowerH`-based export above is the only
+  R computation in python_magnetworkflows.
 - This is the column layout of `examples/M9_M23072801/R_14Helices.csv`
   and `R_M9Bitters_18MW.csv`. Those files hold 4 campaigns, one per
   inlet water temperature `Tw_input` (4, 10, 14 and 20 °C):
