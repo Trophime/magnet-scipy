@@ -62,12 +62,31 @@ reference: the measurements exclude L_B = 1.254e-2. The DB Bitters
 
 | Stage | Tool | Status |
 |---|---|---|
-| Setup | `python_magnetsetup.setup.setup()` from the DuckDB config | ⚠️ No `setup_simulation.py` yet (option A below). `load_assembly_config_from_duckdb` and `prepare_geometry_directory` work on M9_A230801_00 since `MAT_ISOLANT` was added to the latest DB (magnetdb-duckdb-demo `e72ad6e`). Never run end to end. |
-| CAD | Salome + HIFIMAGNET (`HIFIMAGNET_Cmd.py args:<yaml>,--axi,--air,8,6`) | ⚠️ `~/github/hifimagnet.salome/hifimagnet-salome-9.14.0.sif` has the plugin (`/opt/SALOME-9.14.0-DB12/INSTALL/HIFIMAGNET/bin/salome/HIFIMAGNET_Cmd.py`). Its python_magnetgeo is **0.3.1**, while the local one is 1.0.1 (`Assembly` tag), so it probably can't read the generated YAMLs. `magnetsetup.json` still names `hifimagnet-salome-9.10.0.sif` and the 9.10 install path. |
-| Mesh | `python -m python_magnetgmsh.xao2msh` | ❌ `magnetgmsh-0.1.0-18.sif` is not on this machine, and neither image has `gmsh`/`python_magnetgmsh`. Workaround: a local venv with `gmsh` + `~/github/python_magnetgmsh`. |
+| Setup | `python_magnetsetup.setup.setup()` from the DuckDB config | ✅ (2026-11-30) `magnetdb-duckdb-demo/to_duckdb/setup_simulation.py` (`8ba3500`) on `magnetdb-2026-11-16-m8hybrid.duckdb` writes the M23072801 setup (thmag_hcurl, gradHZ). Older DBs (`magnetdb.duckdb`) lack `MAT_ISOLANT`. |
+| CAD | Salome + HIFIMAGNET (`HIFIMAGNET_Cmd.py args:<yaml>,--axi,--air,8,6`) | ❌ Not needed for Axi (see Mesh). The 9.14 image's plugin is written for python_magnetgeo 0.4.0 (`MSite`, plain `yaml.load`) and fails on the 1.0.x YAMLs (`Profile` tag); its launcher ignores `PYTHONPATH`. |
+| Mesh | `python -m python_magnetgmsh.cli <yaml> --mesh [--air 8 6]` | ✅ (2026-11-30) CAD + mesh with the gmsh API, Axi only, in the Feel++ image with an overlay venv (gmsh 4.15.2, local python_magnetgeo 1.0.2 and python_magnetgmsh). M23072801 with air: 4.5 s. Writes `<yaml>-Axi_withAir.msh`, the name the cfg expects. |
 | Partition, solve | `feelpp_mesh_partitioner`, `feelpp_toolbox_coefficientformpdes` | ✅ **`~/singularity/feelpp-v0.112.0-trixie.sif`** (Feel++ 0.112.0-1), built from `python_magnetworkflows/singularity/Dockerfile.feelpp-trixie` (commit `1ea081a`, same content as `feelpp-trixie.def`) with Docker, then `singularity build <sif> docker-daemon://feelpp-trixie:0.112.0`. `singularity build --fakeroot` fails: no `/etc/subuid` entry. Smoke test passes: `--version`, Python imports, `mpirun -np 2`, and the cfpdes cases `laplace/l-shape` (steady, 9 s) and `heat/thermo2d` (transient, about 3 s per step). Set the output with `--repository.prefix=<dir>`: `FEELPP_REPOSITORY` is ignored, and the default is `~/feelppdb`. The old `feelpp-v0.111.0-preview.12-noble.sif` hangs at start-up (`--version` > 120 s). `magnetsetup.json` still names `feelpp-v0.110.2-ubuntu-20.04.sif`. |
-| Commissioning | `python -m python_magnetworkflows.commissioning` | ⚠️ The Feel++ image has a `python_magnetworkflows`, but no `python_magnetcooling` (also missing: `python_magnetgeo`, `python_magnetsetup`). Bind-mount the local repos. |
-| Inputs | flow params, currents, Tin | ✅ `M23072801-flow_params.json`, `M9Bitters_18MW-flow_params.json` in `examples/M9_M23072801/`. |
+| Commissioning | `python -m python_magnetworkflows.commissioning` | ✅ (2026-11-30) Insert, 31 kA, `mean` cooling, linear and nonlinear, 1 and 4 ranks, with these fixes: (1) overlay venv for the Feel++ image (no pandas, scipy, iapws, natsort, python_magnetcooling, python_magnetworkflows in it; python_magnetcooling must be python_magnetworkflows' submodule, `f50519e`); (2) channel `Flux` statistics restricted to the solid side (Feel++ evaluates internal faces on one side only, Air side gave −57 MW against 5 MW): python_magnetsetup `fix/feelpp-internal-faces`; (3) `Or`/`Oz` probes optional (`initPostProcess` failed on coarse air near the axis) and python_magnetgmsh air box / `--refine-axis` (`fix/axi-mesh`); (4) parallel runs: `fppc.load()` re-partitions, so `U.h5` from `init_field` was scrambled on 4 ranks: python_magnetworkflows `fix/parallel-init-field`. Keep `--wd` short (EnsightGold `sprintf` overflow at ~250-character paths); rank 0 segfaults at Feel++ shutdown after writing the results, which land in `setup/feelppdb/<dir>/np_N/`. Linear: L_H = 2.3169 mH (magnettools 2.3199), R −22 % vs `R_14Helices.csv` (no σ(T)). Nonlinear: current error ×0.74 per iteration, needs `--itermax` ~40. 4 ranks are not faster than 1: a fixed ~11 s per Newton step, outside assembly (which scales) and the linear solver, is repeated on every rank (cause not found). |
+| Inputs | flow params, currents, Tin | ✅ `M23072801-flow_params.json`, `M9Bitters_18MW-flow_params.json` in `examples/M9_M23072801/`. Inlet water temperature: the `Tw_*` parameters and `Tw_*.csv` of the setup (290.671 K, hard-coded in python_magnetsetup `jsonmodel.py`); `Tinit` is only the solid's initial temperature. |
+
+### Pipeline script
+
+[examples/numerical_commissioning.py](../examples/numerical_commissioning.py)
+(Axi only): stages `select`, `flow`, `setup`, `venv`, `mesh`, `run`. Run it
+with the `magnetdb-duckdb-demo` venv.
+
+- `select`: a magnet is commissioned in its first assembly
+  (`assemblies.commissioned_at`; `assembly_magnets.commissioned_at` is empty
+  in the 2026-11-16 DB). Its experiments are scanned in time order for a
+  descending staircase of plateaux in the magnet current (`IH`/`IB`).
+  Signatures stored in `overview_records` are all empty, so they are computed
+  from the pupitre files. Found: M23072801 `2023.09.11 - 13:42:44` in
+  M9_A230801_00, `(PU)4(PD)20…`, 26 982 → 15 A; M9Bitters-newBi08
+  `2023.06.09 - 13:48:53` in M9_A230608_00, `(PU)3(PD)20…`, 20 619 → 28 A.
+  The steps last 5–6 s, so `--min-plateau-s` is 3 s.
+- `flow` on those runs only: insert Imax 27 061 A (campaign fit 27 066 A),
+  Fmax +4 %, Pmax −6 % vs the 24-run fit. The Bitters commissioning stops
+  at 24.4 kA, below the pump saturation: Imax must be given (`--imax`).
 
 Order of work:
 
