@@ -31,13 +31,35 @@ linkage of circuit j in the field of circuit i is
 M_ij = Λ_ij / (I_i · I_j)
 ```
 
-- One run with only `on_i = 1` gives the whole column i, so N runs give the full matrix.
-  The energy method needs N + N(N−1)/2 runs, and each mutual comes from a small
+- One run with only `on_i = 1` gives the whole column i, so C runs give the full
+  circuit matrix (see "Number of runs").
+  The energy method needs C(C+1)/2 runs, and each mutual comes from a small
   difference of large energies.
 - `U` stays unmasked in the measure, so circuit j's J weights the integral even
   when its source is switched off.
 - Free checks: M_ij = M_ji. With all sources on, Σ_ij Λ_ij = 2·`MagneticEnergy`
   (the existing measure is already ½∫A·J over `part_electric`).
+
+### Number of runs
+
+Computed from the composition of the assembly, never hard-coded: the
+`!<Assembly>` YAML lists its `magnets`; each `!<Insert>` contributes its
+`helices` (n_H), each `!<Bitters>` its `!<Bitter>` coils (n_B), each
+`!<Supras>` its `!<Supra>` (1 each, or one per double pancake / pancake /
+tape depending on `detail`).
+
+- C = number of magnets (one `on_<mname>` switch each): **C runs** give the
+  circuit matrix, plus the rectangular `M[element, circuit]` from
+  per-element `Linkage` stats (no extra run).
+- The full element matrix needs one switch per element: K = Σ n_H + Σ n_B
+  + Σ n_S runs.
+- The energy method needs C(C+1)/2 (circuit) or K(K+1)/2 (element) runs.
+- Example M9_A230801_00: C = 2, K = 14 + 2 = 16.
+- Supras: the Axi source (`Js`) is not set yet (`supra.py`, empty TODO),
+  so Supra magnets can't be switched on until that is implemented.
+
+The driver computes C and K from the YAMLs, prints the run plan before
+solving, and checks the count against the switches found in the json.
 
 ### What already exists (python_magnetsetup, `templates/cfpdes/Axi/mag`)
 
@@ -96,8 +118,9 @@ M_ij = Λ_ij / (I_i · I_j)
    - NumPy-style docstrings on every function touched.
 
    → verify: `setup` on an existing assembly (M9 / M10 site, Insert + 2 Bitters)
-   with `--model mag_inductance` writes a json with 3 switches, 3 `Linkage_*`
-   stats, and runs with Feel++ unchanged except for the new measures.
+   with `--model mag_inductance` writes a json with C switches and C `Linkage_*`
+   stats (C from the assembly YAML, 3 here), and runs with Feel++ unchanged
+   except for the new measures.
 
 4. **Regression check.** Generate `mag` and `thmag` for the same assembly before and
    after the change and diff the jsons. → verify: identical.
