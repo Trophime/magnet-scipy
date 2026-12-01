@@ -142,11 +142,11 @@ Images are `/_blob/<id>` assets of the published deck. Their sources:
 
 | Slide | Asset | Source |
 |---|---|---|
-| `tout` | `fef5994092801f646ff7c1bc7eea220d` | `benchmarks/results/campaign/cooling/C0_230916-175522_tout_raw.png` |
-| `tout` | `defd9b9cc5a682d7abafbeffc16c965e` | `benchmarks/results/campaign/cooling/C0_230916-175522_tout_fit.png` |
+| `tout` | `966667008fd7e863213697d59aeebf7e` | `benchmarks/results/campaign/cooling/C0_230916-175522_tout_raw.png` |
+| `tout` | `9aea353471fc957308cf7963b0462634` | `benchmarks/results/campaign/cooling/C0_230916-175522_tout_fit.png` |
 | `energy` | `dbedc020afccfff617fc7dc2416ffe02` | `benchmarks/results/campaign/cooling/energy/C4_240715-090712_energy.png` |
 
-The two Tout figures were made before `P_hyd` was added to the Tout estimate of `plot_campaign_cooling.py`.
+The Tout figures and numbers include `P_hyd` in the estimate (U·I + (HP − BP)·flow).
 
 Numbers come from:
 

@@ -3,19 +3,20 @@
 <div class="cols">
 <div style="display:flex; flex-direction:column; gap:12px;">
 <h3>Raw: k = 1, no lag</h3>
-<p class="small">RMSE 1.66 K: early on the ramps, 2 K high on the plateau</p>
-<img src="/_blob/fef5994092801f646ff7c1bc7eea220d" alt="Run C0_230916: measured Tout against the calorimetric estimate from simulated and measured U·I, with no lag and no gain; the estimate leads the measurement on the ramps and sits about 2 K above it on the plateau." style="width:816px; height:476px; object-fit:contain; border-radius:12px; background:#fcfcfb;">
+<p class="small">RMSE 1.81 K: early on the ramps, 2.2 K high on the plateau</p>
+<img src="/_blob/966667008fd7e863213697d59aeebf7e" alt="Run C0_230916: measured Tout against the calorimetric estimate from U·I plus P_hyd, simulated and measured, with no lag and no gain; the estimate leads the measurement on the ramps and sits about 2.2 K above it on the plateau." style="width:816px; height:476px; object-fit:contain; border-radius:12px; background:#fcfcfb;">
 </div>
 <div style="display:flex; flex-direction:column; gap:12px;">
-<h3>Fitted: L = 21 s, τ = 20 s, k = 0.90</h3>
-<p class="small">RMSE 0.14 K, with simulated or measured U·I</p>
-<img src="/_blob/defd9b9cc5a682d7abafbeffc16c965e" alt="Run C0_230916: the same estimate after the fit, delayed 21 s, low-pass filtered with a 20 s time constant and scaled by 0.90; it overlays the measured Tout within 0.4 K." style="width:816px; height:476px; object-fit:contain; border-radius:12px; background:#fcfcfb;">
+<h3>Fitted: L = 22 s, τ = 19 s, k = 0.88</h3>
+<p class="small">RMSE 0.16 K, with simulated or measured U·I</p>
+<img src="/_blob/9aea353471fc957308cf7963b0462634" alt="Run C0_230916: the same estimate after the fit, delayed 22 s, low-pass filtered with a 19 s time constant and scaled by 0.88; it overlays the measured Tout within 0.45 K." style="width:816px; height:476px; object-fit:contain; border-radius:12px; background:#fcfcfb;">
 </div>
 </div>
-<p class="small">Fit: Tout = Tin + k × F_τ[cTout − Tin](t − L), F_τ a first-order low-pass of time constant τ. All 23 runs, measured U·I: k = 0.899 median (0.894–0.906), RMSE 1.67 → 0.22 K. On long plateaus L and τ are not identifiable (L = 0 on 12 runs).</p>
+<p class="small">Fit: Tout = Tin + k × F_τ[cTout − Tin](t − L), cTout from U·I + P_hyd, F_τ a first-order low-pass of time constant τ. All 23 runs, measured U·I: k = 0.881 median (0.876–0.887), RMSE 1.86 → 0.23 K. On long plateaus L and τ are not identifiable (L = 0 on 11 runs).</p>
 <aside>Example run C0_230916, chosen because its ramps make the delay and the time constant identifiable.
-Raw: cTout is the calorimetric outlet temperature, from U·I at the measured flow, mixed over the two magnet branches, with no delay and no gain. It leads the measurement on the ramps and overshoots by about 2 K on the plateau.
-Fitted: three parameters by least squares. L is the transport delay from the magnets to the Tout sensor, τ the mixing and thermal inertia, k the gain. Simulated and measured U·I give the same values: L = 21 s, τ = 19 to 20 s, k = 0.89 to 0.90, RMSE 0.14 K.
-Across the 23 runs, k is 0.89 to 0.92 except the single-circuit C1 runs (0.77 to 0.88) and the C7 trip (0.86). With Flow1 and Flow2 11 % higher, k would be 1.00.
-On long plateaus Tout barely moves, so L and τ cannot be told apart: the fit returns L = 0 on 12 runs and τ close to 0 on the C4 runs. Only k is meaningful there. The simulated-power fits give the same L = 0, so it is not a time stamp problem.</aside>
+Raw: cTout is the calorimetric outlet temperature, from U·I plus the hydraulic power P_hyd at the measured flow, mixed over the two magnet branches, with no delay and no gain. It leads the measurement on the ramps and overshoots by about 2.2 K on the plateau.
+Fitted: three parameters by least squares. L is the transport delay from the magnets to the Tout sensor, τ the mixing and thermal inertia, k the gain. Simulated and measured U·I give the same values: L = 22 s, τ = 18 to 19 s, k = 0.87 to 0.88, RMSE 0.16 K. These are the delay and time constant energy_balance.py uses.
+With P_hyd in the estimate, k is 2 % lower than with U·I alone (0.899 before) and now matches k_cal of the energy balance, 0.88 to 0.89 on the C4 plateaus.
+Across the 23 runs, k is 0.88 to 0.90 except the single-circuit C1 runs (0.75 to 0.86) and the C7 trip (0.84). With Flow1 and Flow2 divided by 0.89, k would be 0.99 median, within 3 % of 1 on 18 runs.
+On long plateaus Tout barely moves, so L and τ cannot be told apart: the fit returns L = 0 on 11 runs and τ close to 0 on the C4 runs. Only k is meaningful there. The simulated-power fits also give L = 0, so it is not a time stamp problem.</aside>
 </section>
