@@ -12,8 +12,10 @@ Pipeline, one ``--stages`` entry per step, run in this order:
     commissioning when it holds a descending staircase ``PDPD…PDP`` of at
     least ``--min-plateaux`` plateaux, each ``--min-plateau-s`` long and
     ``--min-step`` below the previous one. With ``--magnet``, only that
-    magnet is searched; with ``--assembly`` alone, each of its magnets is.
-    Writes ``<wd>/commissioning_runs.json``.
+    magnet is searched; with ``--assembly`` alone, each of its magnets is;
+    with neither, every insert and Bitters magnet of the DuckDB is (other
+    types are listed as skipped). Writes ``<wd>/commissioning_runs.json``
+    and prints a summary table.
 ``flow``
     Fit the water flow params of each magnet on its commissioning
     experiments: python_magnetrun loads the pupitre files (housing of the
@@ -328,15 +330,24 @@ def stage_select(a: argparse.Namespace) -> None:
 
         a.records_base = Path(_RECORDS_BASE)
     con = duckdb.connect(str(a.db), read_only=True)
+    print(f"select from {a.db}")
+    every = not (a.magnet or a.assembly)
     try:
         if a.magnet:
             magnets = [a.magnet]
-        else:
+        elif a.assembly:
             magnets = [
                 r[0]
                 for r in con.execute(
                     "SELECT magnet_name FROM assembly_magnets WHERE assembly_name = ?",
                     [a.assembly],
+                ).fetchall()
+            ]
+        else:
+            magnets = [
+                r[0]
+                for r in con.execute(
+                    "SELECT name FROM magnets ORDER BY type, name"
                 ).fetchall()
             ]
         types = dict(
@@ -349,6 +360,10 @@ def stage_select(a: argparse.Namespace) -> None:
         for magnet in magnets:
             mtype = types.get(magnet)
             if mtype not in ROLE:
+                if every:
+                    print(f"{magnet}: type {mtype!r} has no pupitre role, skipped")
+                    runs[magnet] = {"type": mtype, "experiments": []}
+                    continue
                 raise SystemExit(f"select: {magnet} has unsupported type {mtype!r}")
             assembly, housing, matches = find_commissioning(con, magnet, ROLE[mtype], a)
             if not matches:
@@ -363,7 +378,34 @@ def stage_select(a: argparse.Namespace) -> None:
         con.close()
     out = a.wd / RUNS_JSON
     out.write_text(json.dumps(runs, indent=2) + "\n")
-    print(f"-> {out}")
+    print(f"-> {out}\n")
+    print(_runs_table(runs))
+
+
+def _runs_table(runs: dict) -> str:
+    """Return the commissioning experiments of *runs* as a Markdown table.
+
+    The experiment is given as ``<housing>/<file>``, its path under the
+    pupitre records folder (``srv-data-install``).
+    """
+    lines = [
+        "| magnet | type | first assembly | housing "
+        "| commissioning file (srv-data-install/) | plateaux | I [A] |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for magnet, run in runs.items():
+        head = f"| {magnet} | {run['type']} | {run.get('assembly', '—')} "
+        head += f"| {run.get('housing', '—')} "
+        if not run["experiments"]:
+            reason = "skipped (type)" if "assembly" not in run else "none found"
+            lines.append(head + f"| {reason} | | |")
+        for exp in run["experiments"]:
+            steps = exp["plateaux"]
+            lines.append(
+                head + f"| {run['housing']}/{Path(exp['file']).name} | {len(steps)} "
+                f"| {steps[0][0]:.0f} → {steps[-1][0]:.0f} |"
+            )
+    return "\n".join(lines)
 
 
 # --------------------------------------------------------------------------
@@ -1001,7 +1043,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="inlet water temperatures [°C], one run each in <wd>/Tw_input<T>C "
         "(default: one run in <wd>/setup at the setup's 290.671 K)",
     )
-    g.add_argument("--eps", type=float, default=1e-3, help="tolerance (default: 1e-5)")
+    g.add_argument("--eps", type=float, default=1e-3, help="tolerance (default: 1e-3)")
     g.add_argument(
         "--itermax", type=int, default=20, help="max iterations (default: 20)"
     )
@@ -1023,7 +1065,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         a.records_base = a.records_base.expanduser().resolve()
     if a.db is None and {"select", "setup"} & set(a.stages):
         a.db = latest_db(a.duckdb_demo)
-    if {"select", "setup"} & set(a.stages) and not (a.magnet or a.assembly):
+    if "setup" in a.stages and not (a.magnet or a.assembly):
         p.error("give --magnet and/or --assembly")
     if {"setup", "run"} & set(a.stages) and not a.current:
         p.error("give --current NAME=I for each magnet of the target")
