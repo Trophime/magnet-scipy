@@ -61,6 +61,54 @@ Repos involved (all under `~/github/`):
   element-wise matrix** (`H1H2…`, `B1`/`B2`). magnettools stays the source
   for `circuits-elements.json`.
 
+## Experimental commissioning procedure
+
+There is no standard procedure. A typical sequence on a new assembly:
+
+1. **Calibration**, if the assembly contains a magnet used for the first
+   time: a descending staircase, run up to a few thousand A. It gives the
+   resistance per voltage tap versus `Tw_input` and the current of each
+   magnet.
+2. **Field profile**, one experiment per magnet: a linear ramp up to
+   5000 A, then a plateau. It gives the relative positions of the magnets
+   along Oz.
+3. **Field factor**, one experiment per magnet: the current varies by
+   ±1000 A around 5000 A. It gives the ratio of the field measured at the
+   centre to the magnet current [T/A].
+4. **Calibration** again, which may be partial when the magnet is very
+   similar to a previous one.
+5. Other tests may follow.
+
+Commissioning experiments should be logged in EXPERIENCES_LOG (and the
+`users` table) under the UserCode or UserName `MAINTENANCE` or
+`Magnet Test`.
+
+### What the records show for M9 (checked 2026-12-01)
+
+- **Log labels.** `Data/EXPERIENCES_LOG.csv` (magnetdb-duckdb-demo) has
+  only 6 such rows: `MAGNET TEST` in 2013, and `MAINTENANCE` or
+  `MAINTENABCE` in 2017. Every first-day session of the two assemblies is
+  logged as `EXPLOIT.`. That covers 2023.06.09 (M9_A230608_00, Bitters
+  newBi08) and 2023.09.06 and 09.11 (M9_A230801_00). The `users` table
+  keeps only the UserCode (acronym), not the UserName.
+  - A filter on `MAINTENANCE` or `Magnet Test` selects no M9 run.
+  - The usable filter is the Tech Staff set of
+    `find_research_area_candidates.py`: `EXPLOIT.`, `*TEST*`, `MAINTEN*`.
+    It is loose: `EXPLOIT.` covers 1109 sessions.
+- **Field profile.** A ≈50 A/s ramp to 5000 A followed by a plateau
+  appears only for the Bitters (2023.09.06 11:03:54 and 15:08:26). No
+  clean equivalent was found for the insert.
+- **Field factor.** The runs swing ±2 kA around 10 kA, not ±1 kA around
+  5 kA:
+  - Bitters 2023.06.09 13:14:00: 8, 10 and 12 kA, with 15 s plateaux;
+  - insert 2023.09.11 10:51:44: 10 kA, then 8 kA with fast oscillations.
+- **Calibration staircases.** The staircases that `select` picks
+  (2023.06.09 13:48:53 and 2023.09.11 13:42:44) reach 24–28 kA and come
+  last in the day, so they match step 4, not step 1. No low-current
+  descending staircase was found on the first days of either assembly.
+  For the resistance campaign, the high-current staircase is the one
+  needed: it spans the current and `Tw_input` range of the R tables.
+
 ## Status of the toolchain (2026-11-24)
 
 Goal: FE values of L_H, L_B and M_HB for **M9_A230801_00** (insert M23072801
@@ -75,7 +123,7 @@ reference: the measurements exclude L_B = 1.254e-2. The DB Bitters
 | CAD | Salome + HIFIMAGNET (`HIFIMAGNET_Cmd.py args:<yaml>,--axi,--air,8,6`) | ❌ Not needed for Axi (see Mesh). The 9.14 image's plugin is written for python_magnetgeo 0.4.0 (`MSite`, plain `yaml.load`) and fails on the 1.0.x YAMLs (`Profile` tag); its launcher ignores `PYTHONPATH`. |
 | Mesh | `python -m python_magnetgmsh.cli <yaml> --mesh [--air 8 6]` | ✅ (2026-11-30) CAD + mesh with the gmsh API, Axi only, in the Feel++ image with an overlay venv (gmsh 4.15.2, local python_magnetgeo 1.0.2 and python_magnetgmsh). M23072801 with air: 4.5 s. Writes `<yaml>-Axi_withAir.msh`, the name the cfg expects. |
 | Partition, solve | `feelpp_mesh_partitioner`, `feelpp_toolbox_coefficientformpdes` | ✅ **`~/singularity/feelpp-v0.112.0-trixie.sif`** (Feel++ 0.112.0-1), built from `python_magnetworkflows/singularity/Dockerfile.feelpp-trixie` (commit `1ea081a`, same content as `feelpp-trixie.def`) with Docker, then `singularity build <sif> docker-daemon://feelpp-trixie:0.112.0`. `singularity build --fakeroot` fails: no `/etc/subuid` entry. Smoke test passes: `--version`, Python imports, `mpirun -np 2`, and the cfpdes cases `laplace/l-shape` (steady, 9 s) and `heat/thermo2d` (transient, about 3 s per step). Set the output with `--repository.prefix=<dir>`: `FEELPP_REPOSITORY` is ignored, and the default is `~/feelppdb`. The old `feelpp-v0.111.0-preview.12-noble.sif` hangs at start-up (`--version` > 120 s). `magnetsetup.json` still names `feelpp-v0.110.2-ubuntu-20.04.sif`. |
-| Commissioning | `python -m python_magnetworkflows.commissioning` | ✅ (2026-11-30) Insert, 31 kA, `mean` cooling, linear and nonlinear, 1 and 4 ranks, with these fixes: (1) overlay venv for the Feel++ image (no pandas, scipy, iapws, natsort, python_magnetcooling, python_magnetworkflows in it; python_magnetcooling must be python_magnetworkflows' submodule, `f50519e`); (2) channel `Flux` statistics restricted to the solid side (Feel++ evaluates internal faces on one side only, Air side gave −57 MW against 5 MW): python_magnetsetup `fix/feelpp-internal-faces`; (3) `Or`/`Oz` probes optional (`initPostProcess` failed on coarse air near the axis) and python_magnetgmsh air box / `--refine-axis` (`fix/axi-mesh`); (4) parallel runs: `fppc.load()` re-partitions, so `U.h5` from `init_field` was scrambled on 4 ranks: python_magnetworkflows `fix/parallel-init-field`. Keep `--wd` short (EnsightGold `sprintf` overflow at ~250-character paths); results land in `setup/feelppdb/<dir>/np_N/` (the segfault at Feel++ shutdown is fixed in python_magnetworkflows `6600106`). Linear: L_H = 2.3169 mH (magnettools 2.3199), R −22 % vs `R_14Helices.csv` (no σ(T)). Nonlinear: current error ×0.74 per iteration; warm-started from the previous U, `--eps 1e-3` converges in 6 iterations (~22 min, np=1). With `mean` cooling (Tin 17.5 °C, one h = 36.9 kW/m²/K), Rtot = 16.93 mΩ, +24 % vs `R_14Helices.csv` at 31 kA / 20 °C (13.66 mΩ); the error grows inwards (H13H14 −2 %, H1H2 +65 %), mean T 244 °C in H1H2, max 494 °C: the inner helices overheat. `R_14Helices.csv` matches the 2023.09.11 taps within 2 % in total at ~28 kA, so the model, not the reference, is off. 4 ranks are not faster than 1: a fixed ~11 s per Newton step, outside assembly (which scales) and the linear solver, is repeated on every rank (cause not found). |
+| Commissioning | `python -m python_magnetworkflows.commissioning` | ✅ (2026-11-30) Insert, 31 kA, `mean` cooling, linear and nonlinear, 1 and 4 ranks, with these fixes: (1) overlay venv for the Feel++ image (no pandas, scipy, iapws, natsort, python_magnetcooling, python_magnetworkflows in it; python_magnetcooling must be python_magnetworkflows' submodule, `f50519e`); (2) channel `Flux` statistics restricted to the solid side (Feel++ evaluates internal faces on one side only, Air side gave −57 MW against 5 MW): python_magnetsetup `fix/feelpp-internal-faces`; (3) `Or`/`Oz` probes optional (`initPostProcess` failed on coarse air near the axis) and python_magnetgmsh air box / `--refine-axis` (`fix/axi-mesh`); (4) parallel runs: `fppc.load()` re-partitions, so `U.h5` from `init_field` was scrambled on 4 ranks: python_magnetworkflows `fix/parallel-init-field`. Keep `--wd` short (EnsightGold `sprintf` overflow at ~250-character paths); results land in `setup/feelppdb/<dir>/np_N/` (the segfault at Feel++ shutdown is fixed in python_magnetworkflows `6600106`). Linear: L_H = 2.3169 mH (magnettools 2.3199), R −22 % vs `R_14Helices.csv` (no σ(T)). Nonlinear: current error ×0.74 per iteration; warm-started from the previous U, `--eps 1e-3` converges in 6 iterations (~22 min, np=1). With `mean` cooling (Tin 17.5 °C, one h = 36.9 kW/m²/K), Rtot = 16.93 mΩ, +24 % vs `R_14Helices.csv` at 31 kA / 20 °C (13.66 mΩ); the error grows inwards (H13H14 −2 %, H1H2 +65 %), mean T 244 °C in H1H2, max 494 °C: the inner helices overheat. `R_14Helices.csv` matches the 2023.09.11 taps within 2 % in total at ~28 kA, so the model, not the reference, is off. The hot spot is the H1 mid-plane (wall ~440 °C at 15 MW/m² with h = 36.9 kW/m²/K; σ(T) feedback ×2.5, α·Q0·t/2 = 0.6 h). With `--fuzzy M23072801=1.5` (h = 54.3 kW/m²/K, 12 iterations from the fuzzy 1.0 U): Rtot = 14.55 mΩ, +6.5 %; H1H2 +21 % (mean 139 °C, max 257 °C) down to H13H14 −9 %. A uniform factor leaves the radial trend: per-channel cooling (`gradH`) is the next check. 4 ranks are not faster than 1: a fixed ~11 s per Newton step, outside assembly (which scales) and the linear solver, is repeated on every rank (cause not found). |
 | Inputs | flow params, currents, Tin | ✅ `M23072801-flow_params.json`, `M9Bitters_18MW-flow_params.json` in `examples/M9_M23072801/`. Inlet water temperature: the `Tw_*` parameters and `Tw_*.csv` of the setup (290.671 K, hard-coded in python_magnetsetup `jsonmodel.py`); `Tinit` is only the solid's initial temperature. |
 
 ### Pipeline script
@@ -135,7 +183,7 @@ Singularity, with the trixie image above); `setup_simulation.py` in
    python -m python_magnetworkflows.commissioning --wd <dir> \
      --mdata '{"M23072801":{"value":31000,"step":1000,"stepmax":31,"type":"helix",
                "filter":"M23072801_","flow":"M23072801-flow_params.json"}}' \
-     <cfg> --cooling gradHZ --heatcorrelation Montgomery --friction Constant --eps 1e-5
+     <cfg> --cooling gradHZ --heatcorrelation Montgomery --friction Constant --eps 1e-3
    ```
    - Do the same for the Bitters (`"type":"bitter"`, value 33000).
    - Two step modes: either `"step"`/`"stepmax"`, which starts at `value`
@@ -177,9 +225,8 @@ Singularity, with the trixie image above); `setup_simulation.py` in
        components.
    - **Options not forwarded.** It only passes `--mdata`, `--reloadcfg`,
      `--cooling`, `--heatcorrelation`, `--friction`, `--itermax` (default
-     100) and `--debug`. `--eps` therefore stays at its default of `1e-3`
-     instead of the `1e-5` used above. `--heatTol` and `--wd` are not passed
-     either.
+     100), `--eps` and `--heatTol` (when given; otherwise the workflow
+     defaults `1e-3` and `1e-2` apply) and `--debug`. `--wd` is not passed.
    - **Output location.** `commissioning` writes `measures*.csv` and
      `*.measures/` to the current directory (no `--wd`). Every combination
      run by one `run` call therefore writes into the directory `run` was
@@ -200,8 +247,7 @@ Singularity, with the trixie image above); `setup_simulation.py` in
      the `mpiexec` inside the Feel++ image.
 
    Conclusion: it is usable for one combination per call and saves the cfg
-   edits, but gives no gain over calling `commissioning` directly, and is
-   worse on `--eps`. Prefer the direct call unless you need to sweep cooling
+   edits, but gives no gain over calling `commissioning` directly. Prefer the direct call unless you need to sweep cooling
    models.
 
 3. **Inductances**: one current step is enough (linear magnetostatics, no
@@ -393,8 +439,8 @@ Steps:
 
 4. **Fix `run.py`**
    ([run.py](../../python_magnetworkflows/python_magnetworkflows/run.py)).
-   - Forward `--eps` and `--heatTol`. Today the tolerance silently stays at
-     its default of `1e-3`.
+   - ✅ Forward `--eps` and `--heatTol` (only when given, so the workflow
+     defaults still apply otherwise); tests in `tests/test_run.py`.
    - Pass a separate `--wd` per combination (for example
      `<basedir>/<cooling>/<hcorr>/<friction>`), so `measures*.csv` and the
      `*.measures/` folders stop overwriting each other.
