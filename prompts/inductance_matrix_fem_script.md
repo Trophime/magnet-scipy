@@ -285,3 +285,54 @@ Checks:
   expressions (it is a plain parameter expression, like `sigma`).
 - Linear model only: with σ(T), J would change between runs.
 - Feel++ export paths: keep `--wd` short (one directory per run).
+
+## Known issues
+
+1. **Magnet names that are not valid identifiers** (2026-12-01). The
+   Bitters magnet `M9Bitters-newBi08` of M9_A230801_00 gives parameters and
+   symbols such as `M9Bitters-newBi08_Tinit` (27 parameters, 47
+   expressions), which Feel++ reads as a subtraction: the first run fails
+   compiling its expressions. Single-magnet setups are not affected; any
+   assembly with such a name is (commissioning too). Workaround used for
+   the M9 run: replace the name by `M9Bitters_newBi08` in every text file
+   of the setup (and rename `M9Bitters-newBi08.yaml`) after the `setup`
+   stage and before `mesh`. Proper fix upstream:
+   [magnet_name_identifiers.md](magnet_name_identifiers.md).
+2. **CPU binding of side-by-side runs** (fixed 2026-12-01). Open MPI 5 binds
+   each rank to a core by default; independent `mpirun -np 1` runs started
+   together (`--jobs`, Tw_input campaigns) were all bound to core 0 and its
+   hyperthread, running at 15-30 % of a CPU each. Both
+   `fem_inductance_matrix.py` and `numerical_commissioning.py` now pass
+   `--bind-to none`.
+3. **Expression compilation** (handled). Feel++ compiles each expression
+   into a library on first use (~300 for these setups, tens of minutes per
+   fresh run). `run` solves the first element alone and shares its
+   libraries with the others through `--exprs-cache`.
+
+## Results
+
+- **M23072801 alone** (calcul22, 2026-12-01, `thmag_hcurl` linear, air box
+  `--air 8 6`): L_H = 2.316886e-3 H (magnettools 2.3199e-3 H, −0.13 %; the
+  linear commissioning gave the same 2.31689e-3 H from 2W/I²). Element
+  matrix within −0.23 % … 0.00 % of `M9_A230801_00_inductances.csv`
+  (self −0.03 % … −0.23 %, growing towards the outer helices, as expected
+  from the truncated air box); helix pairs within −0.21 %. Checks:
+  asymmetry 2.6e-10, `Σ_b Λ_ab = 2W` to 1.6e-14, SPD, max coupling 0.907.
+- **M9_A230801_00** (calcul22, 2026-12-01, same model, 16 elements, setup
+  renamed `M9Bitters_newBi08`, see Known issues 1; 24 min, of which the
+  first run compiled 1041 expressions):
+
+  | | FE | magnettools | diff |
+  |---|---|---|---|
+  | L_H | 2.319407e-3 H | 2.319900e-3 H | −0.02 % |
+  | L_B | 1.852769e-2 H | 1.858053e-2 H | −0.28 % |
+  | M_HB | 2.687218e-3 H | 2.691998e-3 H | −0.18 % |
+
+  Element matrix: helix–helix −0.05 % … 0.00 %, helix–Bitter −0.35 % …
+  −0.12 %, Bitter–Bitter −0.40 % … −0.16 %; helix pairs within −0.40 %.
+  The insert block is +0.08 % (up to +0.19 %) above the insert-alone run:
+  the air box, scaled on the assembly, is larger relative to the insert,
+  which supports the truncation explanation for both cases. L_B is within
+  the measured 1.76–1.96e-2 H (120 Hz Archive) and confirms that the
+  `circuits.json` hand value 1.254e-2 H is wrong. Checks: asymmetry
+  3.4e-8, `Σ_b Λ_ab = 2W` to 1.7e-14, SPD, max coupling 0.907.
