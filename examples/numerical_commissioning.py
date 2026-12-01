@@ -802,7 +802,17 @@ def _commissioning(
     ``<setup_dir>/feelppdb/<cfg directory>/np_<NP>/``.
     """
     cfg = setup_dir / record["setup_state"]["cfgfile"]
-    cmd = ["mpirun", "-np", str(a.np), str(a.venv / "bin" / "python")]
+    # --bind-to none: Open MPI binds each rank to a core by default, and
+    # independent runs started side by side (Tw_input, sweeps) would all be
+    # bound to the same first core
+    cmd = [
+        "mpirun",
+        "--bind-to",
+        "none",
+        "-np",
+        str(a.np),
+        str(a.venv / "bin" / "python"),
+    ]
     cmd += ["-m", "python_magnetworkflows.commissioning", str(cfg)]
     cmd += ["--wd", str(setup_dir), "--mdata", json.dumps(mdata)]
     cmd += ["--cooling", a.cooling, "--heatcorrelation", a.heatcorrelation]
