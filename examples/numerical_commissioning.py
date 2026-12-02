@@ -263,7 +263,8 @@ def find_commissioning(
     -------
     tuple
         ``(assembly, housing, matches)``; each match holds ``name``,
-        ``file`` (absolute path), ``signature`` and ``plateaux``
+        ``file`` (absolute path), ``users`` (acronyms of the ``users``
+        sessions holding the experiment), ``signature`` and ``plateaux``
         (``[mean current [A], duration [s]]`` per step).
     """
     from magnet_first_signatures import _compress
@@ -274,13 +275,13 @@ def find_commissioning(
 
     assembly, housing = first_assembly(con, magnet)
     rows = con.execute(
-        "SELECT name, file FROM experiments WHERE assembly_name = ? ORDER BY name",
+        "SELECT id, name, file FROM experiments WHERE assembly_name = ? ORDER BY name",
         [assembly],
     ).fetchall()
     key = f"I{role}"
     print(f"{magnet}: first assembly {assembly} ({housing}), {len(rows)} experiments")
     matches = []
-    for name, file in rows:
+    for exp_id, name, file in rows:
         path = Path(file)
         if not path.is_absolute():
             path = a.records_base / _SRV_SUBDIR / housing / file
@@ -303,14 +304,24 @@ def find_commissioning(
         if len(steps) < a.min_plateaux:
             continue
         signature = _compress("".join(sig.regimes))
+        users = [
+            r[0]
+            for r in con.execute(
+                "SELECT DISTINCT acronym FROM users "
+                "WHERE list_contains(experiments_ids, ?) ORDER BY acronym",
+                [exp_id],
+            ).fetchall()
+        ]
         print(
             f"  {name}: {signature[:60]}, {len(steps)} plateaux "
-            f"{steps[0][0]:.0f} -> {steps[-1][0]:.0f} A"
+            f"{steps[0][0]:.0f} -> {steps[-1][0]:.0f} A, "
+            f"user {', '.join(users) or '?'}"
         )
         matches.append(
             {
                 "name": name,
                 "file": str(path),
+                "users": users,
                 "signature": signature,
                 "plateaux": [[round(i, 1), round(d, 1)] for i, d in steps],
             }
@@ -390,20 +401,21 @@ def _runs_table(runs: dict) -> str:
     """
     lines = [
         "| magnet | type | first assembly | housing "
-        "| commissioning file (srv-data-install/) | plateaux | I [A] |",
-        "|---|---|---|---|---|---|---|",
+        "| commissioning file (srv-data-install/) | user | plateaux | I [A] |",
+        "|---|---|---|---|---|---|---|---|",
     ]
     for magnet, run in runs.items():
         head = f"| {magnet} | {run['type']} | {run.get('assembly', '—')} "
         head += f"| {run.get('housing', '—')} "
         if not run["experiments"]:
             reason = "skipped (type)" if "assembly" not in run else "none found"
-            lines.append(head + f"| {reason} | | |")
+            lines.append(head + f"| {reason} | | | |")
         for exp in run["experiments"]:
             steps = exp["plateaux"]
+            users = ", ".join(exp.get("users", [])) or "—"
             lines.append(
-                head + f"| {run['housing']}/{Path(exp['file']).name} | {len(steps)} "
-                f"| {steps[0][0]:.0f} → {steps[-1][0]:.0f} |"
+                head + f"| {run['housing']}/{Path(exp['file']).name} | {users} "
+                f"| {len(steps)} | {steps[0][0]:.0f} → {steps[-1][0]:.0f} |"
             )
     return "\n".join(lines)
 
