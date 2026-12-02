@@ -33,6 +33,9 @@ Subcommands
     one linear solve of the cfg and its export.
 
 Supras are not handled: python_magnetsetup does not write their ``Js`` yet.
+Bitter cooling slits are meshed thick (channels), as for the commissioning:
+the ``mesh`` stage of ``numerical_commissioning.py`` adds ``--thickslit``
+when the target holds a Bitters magnet.
 
 Example
 -------
@@ -58,8 +61,15 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-import yaml
-from numerical_commissioning import FEELPP_IMAGE, HOME, _in_image, setup_state
+from numerical_commissioning import (
+    FEELPP_IMAGE,
+    HOME,
+    _in_image,
+    _magnets,
+    _name,
+    load_geometry,
+    setup_state,
+)
 
 # Linkage density per unit dr dz for each Axi unknown: A_θ J_θ 2πr, with
 # A_θ = φ / r for the φ = r·A_θ formulation (mag, thmag).
@@ -131,57 +141,6 @@ class Assembly:
 # --------------------------------------------------------------------------
 # elements
 # --------------------------------------------------------------------------
-
-
-class _TagLoader(yaml.SafeLoader):
-    """SafeLoader that keeps unknown tags (``!<Insert>`` …) as ``__tag__``."""
-
-
-def _tagged(loader, tag, node):
-    """Construct a tagged node as a plain mapping, sequence or scalar."""
-    name = tag.lstrip("!").strip("<>")
-    if isinstance(node, yaml.MappingNode):
-        data = loader.construct_mapping(node, deep=True)
-        data["__tag__"] = name
-        return data
-    if isinstance(node, yaml.SequenceNode):
-        return loader.construct_sequence(node, deep=True)
-    return loader.construct_scalar(node)
-
-
-_TagLoader.add_multi_constructor("", _tagged)
-
-
-def load_geometry(path: Path) -> dict:
-    """Load a python_magnetgeo YAML file without python_magnetgeo.
-
-    Parameters
-    ----------
-    path : :class:`~pathlib.Path`
-        Geometry YAML (``!<Insert>``, ``!<Bitters>``, ``!<Supras>``,
-        ``!<Assembly>``).
-
-    Returns
-    -------
-    dict
-        The mapping, with the top-level tag under ``"__tag__"``.
-    """
-    return yaml.load(path.read_text(), Loader=_TagLoader)  # noqa: S506 - SafeLoader subclass
-
-
-def _name(item) -> str:
-    """Name of an inline YAML object or of a file reference."""
-    return item["name"] if isinstance(item, dict) else str(item)
-
-
-def _magnets(geom: dict, geometries: Path) -> list[dict]:
-    """Magnets of a geometry: itself, or the members of an Assembly."""
-    if geom.get("__tag__") != "Assembly":
-        return [geom]
-    return [
-        item if isinstance(item, dict) else load_geometry(geometries / f"{item}.yaml")
-        for item in geom["magnets"]
-    ]
 
 
 def list_elements(setup_dir: Path) -> list[Element]:

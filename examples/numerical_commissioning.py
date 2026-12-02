@@ -32,8 +32,11 @@ Pipeline, one ``--stages`` entry per step, run in this order:
     python_magnetworkflows, python_magnetgeo and python_magnetgmsh (editable).
 ``mesh``
     In the Feel++ image: CAD and mesh with ``python_magnetgmsh.cli`` (air box
-    for magnetic models), partition with ``feelpp_mesh_partitioner``, and point
-    the cfg ``mesh.filename`` to the partitioned mesh.
+    for magnetic models; ``--thickslit`` when the target holds a Bitters
+    magnet, so the cooling slits are channels with both walls in their
+    ``Slit`` markers), partition with ``feelpp_mesh_partitioner``, and point
+    the cfg ``mesh.filename`` to the partitioned mesh. Also used for the
+    setups of ``fem_inductance_matrix.py``.
 ``run``
     In the Feel++ image: ``mpirun -np NP python -m
     python_magnetworkflows.commissioning`` with the ``--mdata`` built from the
@@ -74,6 +77,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import yaml
 
 HOME = Path.home()
 REPOS = HOME / "github"
@@ -590,6 +594,79 @@ def setup_state(setup_dir: Path) -> dict:
     return json.loads((setup_dir / "setup.json").read_text())
 
 
+class _TagLoader(yaml.SafeLoader):
+    """SafeLoader that keeps unknown tags (``!<Insert>`` …) as ``__tag__``."""
+
+
+def _tagged(loader, tag, node):
+    """Construct a tagged node as a plain mapping, sequence or scalar."""
+    name = tag.lstrip("!").strip("<>")
+    if isinstance(node, yaml.MappingNode):
+        data = loader.construct_mapping(node, deep=True)
+        data["__tag__"] = name
+        return data
+    if isinstance(node, yaml.SequenceNode):
+        return loader.construct_sequence(node, deep=True)
+    return loader.construct_scalar(node)
+
+
+_TagLoader.add_multi_constructor("", _tagged)
+
+
+def load_geometry(path: Path) -> dict:
+    """Load a python_magnetgeo YAML file without python_magnetgeo.
+
+    Parameters
+    ----------
+    path : :class:`~pathlib.Path`
+        Geometry YAML (``!<Insert>``, ``!<Bitters>``, ``!<Supras>``,
+        ``!<Assembly>``).
+
+    Returns
+    -------
+    dict
+        The mapping, with the top-level tag under ``"__tag__"``.
+    """
+    return yaml.load(path.read_text(), Loader=_TagLoader)  # noqa: S506 - SafeLoader subclass
+
+
+def _name(item) -> str:
+    """Name of an inline YAML object or of a file reference."""
+    return item["name"] if isinstance(item, dict) else str(item)
+
+
+def _magnets(geom: dict, geometries: Path) -> list[dict]:
+    """Magnets of a geometry: itself, or the members of an Assembly."""
+    if geom.get("__tag__") != "Assembly":
+        return [geom]
+    return [
+        item if isinstance(item, dict) else load_geometry(geometries / f"{item}.yaml")
+        for item in geom["magnets"]
+    ]
+
+
+def has_bitters(setup_dir: Path) -> bool:
+    """Tell whether the target of a setup is, or holds, a Bitters magnet.
+
+    Parameters
+    ----------
+    setup_dir : :class:`~pathlib.Path`
+        Output folder of the ``setup`` stage.
+
+    Returns
+    -------
+    bool
+        True if the target YAML is a ``Bitters`` magnet or an ``Assembly``
+        with a ``Bitters`` member.
+    """
+    geometries = setup_dir / "geometries"
+    target = load_geometry(geometries / setup_state(setup_dir)["setup_state"]["yamlfile"])
+    return any(
+        MAGNET_TYPES.get(magnet.get("__tag__")) == "bitter"
+        for magnet in _magnets(target, geometries)
+    )
+
+
 # --------------------------------------------------------------------------
 # venv: overlay venv for the Feel++ image
 # --------------------------------------------------------------------------
@@ -642,6 +719,10 @@ def stage_mesh(a: argparse.Namespace) -> None:
     mesh = [py, "-m", "python_magnetgmsh.cli", state["yamlfile"], "--mesh"]
     if "mag" in a.model or "mqs" in a.model:
         mesh += ["--air", *AIR]
+    if has_bitters(a.setup_dir):
+        # cracks keep one side of each internal slit in its Slit marker: the
+        # slit flux then misses part of the Joule power (energy check fails)
+        mesh.append("--thickslit")
     _run(_in_image(a.image, mesh, geometries), a.dry_run)
 
     msh = geometries / state["meshfile"]
