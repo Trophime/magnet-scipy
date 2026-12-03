@@ -823,9 +823,10 @@ def set_tw_input(setup_dir: Path, jsonfile: str, tw_input: float) -> None:
     """Set the inlet water temperature of a setup, in place.
 
     Every ``Tw_*`` parameter of the json model is set to *tw_input*: a value
-    (``mean``, ``grad``, ``meanH``, ``gradH``) or the ``Tw`` column of the
-    ``Tw_*.csv`` table it points to (``gradHZ``, ``gradHZH``), uniform along
-    Z as written by python_magnetsetup.
+    (``mean``, ``grad``, ``meanH``, ``gradH``), or the inlet (first row) of
+    the ``Tw_*.csv`` table it points to (``gradHZ``, ``gradHZH``). The table
+    is shifted, so its rise along Z (the initial dTw written by
+    python_magnetsetup) is kept.
 
     Parameters
     ----------
@@ -847,8 +848,9 @@ def set_tw_input(setup_dir: Path, jsonfile: str, tw_input: float) -> None:
             table = Path(value["filename"].replace("$cfgdir", str(setup_dir)))
             with table.open(newline="") as f:
                 rows = list(csv.DictReader(f))
+            shift = tk - float(rows[0]["Tw"])
             for row in rows:
-                row["Tw"] = tk
+                row["Tw"] = float(row["Tw"]) + shift
             with table.open("w", newline="") as f:
                 writer = csv.DictWriter(f, fieldnames=list(rows[0]))
                 writer.writeheader()
