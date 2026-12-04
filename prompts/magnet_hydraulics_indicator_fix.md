@@ -33,10 +33,13 @@ effects found on the Bitter runs:
    (linear least squares; optionally `R·Q^m` with a single `m` per magnet).
    `R_c` is fitted **per loop** (see "M9 layout" below: the two loops do not
    see the same value). Report `R_c` and its uncertainty.
-   Temperature and load terms (see "Temperature and load" below): **no
-   viscosity term**; a river-temperature term `teb` in the flowmeter-based
-   fits (`Q/n`, `R`) only; a load term in the Bitter loop (exchanger approach
-   `Tin − teb` for now, the field, currents or `Ptot` once tested).
+   Temperature terms (see "Temperature and load" below): **no viscosity
+   term, no load term**. One flowmeter term per loop, on that loop's own
+   inlet temperature, in the flowmeter-based fits (`Q/n`, `R`) only:
+   `β_H·(TinH − T_ref)` on `log(FlowH/RpmH)` (any assembly with an insert,
+   and any insert history) and `β_B·(TinB − T_ref)` on `log(FlowB/RpmB)`.
+   Fit `β` per flowmeter (housing and loop) from within-day variation (day
+   fixed effects), not as one constant. `ψ` gets no temperature term.
 3. Indicators, all as % residuals over time:
    - pressure residual at the same `Q` and `Q_other`: uses the flowmeters;
    - flowmeter-free variant: fit `ΔP = c[assembly] + a·n² + s'·n_other²` and
@@ -119,39 +122,93 @@ per magnet, fitted within each assembly):
 The sign is opposite to viscosity: the flowmeters read low as `Tin` rises,
 so at fixed *measured* flow the true flow, and `ΔP ∝ Q²`, is higher.
 
-Separation with `teb`, approach `Tin − teb` and heating `P/(ρ c_p Q)`
-(M9 Bitter loop, 4 357 plateaus at n ≥ 2000 rpm, both pumps steady, insert
-flow as an extra term), per K:
+The model used below, on plateaus with both pumps steady and n ≥ 2000 rpm:
+`log y = α[group] + cubic(log n) + κ·(n_other/n)² + Σ β_k·X_k`, with
+`y = HP − BP` (`ψ`, no flowmeter) or `Q/n` (flowmeter); `100·β` in % per
+unit of `X`. `group` = assembly, assembly × month, or assembly × day: with
+day groups only the variation within a day is used, which removes slow
+drifts and anything that changes from one day to the next.
 
-| | `teb` | approach `Tin − teb` | heating along the magnet |
+### Bitter loop: no load effect
+
+A first separation (M9 Bitter loop, assembly groups) with `teb`, the
+exchanger approach `Tin − teb` and the heating along the magnet
+`P/(ρ c_p Q)` gave `ψ` +0.58 %/K of approach, `Q/n` −0.37 %/K: it looked
+like a load-dependent Bitter resistance. The load test (4 327 M9 Bitter
+plateaus, 13 assemblies; scripts in the session scratchpad
+`pid/load_extract2.py`, `load_fit*.py`) rules that out:
+
+- `Field`, `IB`, `IH`, `Ptot`, force-like terms (`IB²`, `IB·IH`) and the load
+  history (EWMA of the Bitter power and of `Ptot`, half-life 5–120 min) do
+  not replace the approach: alone they lower the `ψ` rms only from 1.41 to
+  1.36–1.39 % (approach: 1.26 %), and next to it the approach coefficient
+  stays +0.54…+0.64 %/K. `Field` in pupitre is a function of the currents
+  (`Field ≈ 1.01·IH + 0.24·IB`, rms 0.5 T), not an independent variable.
+- The +0.55 %/K comes from two assemblies (M9_A200220_00 +0.90,
+  M9_A220118_00 +0.62); it is ≈ 0 in the others, all newBi08/09/10 included.
+- It is not a response within a run:
+
+  | groups | `ψ` vs approach | `ψ` vs `Field` | `ψ` vs `Ptot` |
+  |---|---|---|---|
+  | assembly | +0.55 %/K | +0.22 %/T | +0.03 %/MW |
+  | assembly × month | +0.13 %/K | +0.19 %/T | +0.03 %/MW |
+  | assembly × day | **+0.03 ± 0.015 %/K** | +0.08 %/T | 0 |
+
+  Within a day the only trace is `Field` +0.08 %/T on `ψ` (≤ ±0.4 % over
+  25–36 T), with `Q/n` flat, so not a resistance change; below the noise.
+- What remains is a day-to-day association: something that changes between
+  days moves both the approach and the Bitter `ΔP` (plant configuration,
+  other housings sharing the exchanger, pumps or valves in service? untested).
+- The M9Bitters 2020–21 rise is not load: by quarter, the `ψ` residual of
+  M9_A200220_00 climbs steadily (−3.9 → −2.1 → −1.0 → +0.3 → +0.7 → +1.1 →
+  +1.3 → +1.8 %) while the approach swings with the seasons (11.1, 5.6, 7.6,
+  6.5, 9.1, 7.1, 8.2, 8.8 K).
+
+### Flowmeters: one term per loop, on the loop's inlet temperature
+
+Within a day, at fixed pump speed (scratchpad `pid/tin_fit.py`):
+
+| loop | `Q/n` vs `Tin` | `ψ` vs `Tin` | plateaus |
 |---|---|---|---|
-| `Q/n` (flowmeter) | −0.15 % | −0.37 % | ≈ 0 |
-| `ψ` (no flowmeter) | −0.02 % (≈ 0) | **+0.58 %** | −0.02 % |
+| M9 insert (`FlowH`, `TinH`) | −0.16 ± 0.005 %/K | 0.000 ± 0.007 | 7 812 |
+| M10 insert (`FlowH`, `TinH`) | −0.16 ± 0.026 %/K | 0.000 ± 0.012 | 7 037 |
+| M9 Bitters (`FlowB`, `TinB`) | −0.15 ± 0.005 %/K | +0.03 ± 0.01 | 4 327 |
+| M10 Bitters (`FlowB`, `TinB`) | +0.08 ± 0.02 %/K | +0.17 ± 0.04 | 4 808 |
 
-Conclusions:
+- The flow reading drops with the inlet water temperature while `ψ` stays
+  flat: if the true flow dropped at fixed speed, the operating point would
+  move along the pump curve and `ψ` would rise. So it is the meter reading,
+  not the flow. With `Tin` in the fit, `teb` adds nothing (−0.02 %/K).
+- `teb` only looked right before because it follows `Tin` across seasons;
+  within a day `teb` hardly changes while `Tin` follows the load.
+- M10 Bitters: not usable. The scratch extraction does not run
+  `check_flow_probe`, and M10 Flow2 has had zero dropouts since 2019 (meter
+  replaced April 2018). Rerun with the flow-probe repair before quoting it.
+- Across days and months the M10 coefficients swing by up to ±1 %/K (season,
+  meter changes and faults mixed in): estimate `β` from within-day variation
+  only.
+- Size: `Tin` spans about 15–25 °C, i.e. about ±0.7 % on `Q` and ±1.4 % on
+  `R ∝ 1/Q²`.
+- An electromagnetic meter should be insensitive to the water temperature;
+  a differential-pressure meter at a fixed density would drift by only
+  0.01–0.02 %/K. The meter type decides whether −0.15 %/K is plausible.
+
+### Conclusions
 
 - **No viscosity correction.** The water's own temperature has no
-  measurable effect on the pressure-only `ψ`, whether from the river (`teb`)
-  or from Joule heating along the magnet (12–24 K at high power); viscosity
-  would give about −0.15 %/K. Something tied to the current offsets the
-  expected drop with heating (thermal expansion or magnetic loading
-  narrowing the channels? hypothesis).
-- **`teb` acts on the flowmeters only:** they read 0.11–0.16 % low per K of
-  river temperature (0.2–0.37 %/K of `Tin` in the first pass). Hence a `teb`
-  term in the flowmeter-based fits, none in `ψ`.
-- **Load effect in the Bitter loop.** When the approach widens, the Bitter
-  loop moves along its pump curve (`Q/n` down, `ψ` up): more resistance in
-  the Bitter path. About 4 % over the usual approach range (4–11 K), i.e.
-  ±2 % around the mean. Not the water temperature (`teb` has no effect), not
-  the shared pipe (the effect grows when the insert flow is included), not
-  the Bitters' own heating. The insert loop does not show it (its `ψ` is
-  insensitive to all three temperatures). Guess: a field- or load-dependent
-  deformation of the Bitter stack. Untested.
+  measurable effect on `ψ`, whether from the river (`teb`) or from Joule
+  heating along the magnet (12–24 K at high power); viscosity would give
+  about −0.15 %/K.
+- **No load term.** Not supported within a run, and the between-assembly
+  coefficient is a co-variation, not a response.
+- **One flowmeter term per loop, on that loop's `Tin`,** fitted per
+  flowmeter from within-day variation, in `Q/n` and `R` only.
+- **Day-to-day noise of about 1 %:** `ψ` scatter is 1.26 % rms within an
+  assembly and 0.34 % within a day. Drifts of 1–2 % over months need several
+  days of data before they are read as changes.
 - **Impact on the findings:** the large ones stand (M9Bitters +8 % in
   2020–21, M25032101 +1.3 bar on 2025-07-30, M23072801's July 2024 rise: `ψ`
   at fixed speed +4 %, `R` somewhat overstated as `Tin` rose 14 → 20 °C).
-  Bitter drifts of 1–2 % over months (newBi09, newBi08 2025) need the load
-  term before they are read as changes.
 
 Flowmeter calibration (energy balance, magnet side): Flow1/Flow2 read about
 11 % low (`k_cal ≈ 0.89`). Relative indicators and trends are unaffected (a
@@ -167,10 +224,12 @@ problem: check whether `k_cal` varies with season.
 - Is there a strainer/filter between the HP and BP taps, and what is done to
   it at a reassembly? (Several "drops at reassembly": M9Bitters 2020-02 and
   2023-01, newBi08 2025-01; M10Bitters 2019-10 without assembly change.)
-- Does the Bitter-loop load effect follow the field, the currents or `Ptot`?
-  Test with the pupitre `Field` channel, the currents and `Ptot`; avoid
-  river-side quantities (`debitbrut` may read ~10 % high, see the energy
-  balance notes).
+- What type are the M9/M10 flowmeters (electromagnetic, differential
+  pressure, …)? It decides whether the −0.15 %/K temperature sensitivity is
+  plausible, and whether it is part of the ~11 % low reading.
+- What changes from one day to the next and moves both the exchanger
+  approach and the Bitter `ΔP` (M9_A200220_00, M9_A220118_00)?
+- M10 Bitter flowmeter temperature term: rerun with `check_flow_probe`.
 
 ## Verification
 
@@ -178,5 +237,5 @@ problem: check whether `k_cal` varies with season.
 - M10Bitters: Bitters-only assemblies no longer offset by ~4.5 % from the
   adjacent assemblies with an insert.
 - M9Bitters: the 2020–21 rise (+8 % in ψ at 2780–2800 rpm) is preserved.
-- Flowmeter-based residuals no longer correlate with `teb`; Bitter `ψ`
-  residuals no longer correlate with the load variable.
+- Flowmeter-based residuals no longer correlate, within a day, with the
+  loop's `Tin` (`TinH` for `FlowH`, `TinB` for `FlowB`).
