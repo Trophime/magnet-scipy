@@ -135,8 +135,9 @@ A first separation (M9 Bitter loop, assembly groups) with `teb`, the
 exchanger approach `Tin − teb` and the heating along the magnet
 `P/(ρ c_p Q)` gave `ψ` +0.58 %/K of approach, `Q/n` −0.37 %/K: it looked
 like a load-dependent Bitter resistance. The load test (4 327 M9 Bitter
-plateaus, 13 assemblies; scripts in the session scratchpad
-`pid/load_extract2.py`, `load_fit*.py`) rules that out:
+plateaus, 13 assemblies;
+[benchmarks/hydraulic_temperature/](../benchmarks/hydraulic_temperature/)
+`extract.py`, `load_test.py`) rules that out:
 
 - `Field`, `IB`, `IH`, `Ptot`, force-like terms (`IB²`, `IB·IH`) and the load
   history (EWMA of the Bitter power and of `Ptot`, half-life 5–120 min) do
@@ -166,7 +167,8 @@ plateaus, 13 assemblies; scripts in the session scratchpad
 
 ### Flowmeters: one term per loop, on the loop's inlet temperature
 
-Within a day, at fixed pump speed (scratchpad `pid/tin_fit.py`):
+Within a day, at fixed pump speed
+(`benchmarks/hydraulic_temperature/flowmeter_tin.py`):
 
 | loop | `Q/n` vs `Tin` | `ψ` vs `Tin` | plateaus |
 |---|---|---|---|
@@ -181,7 +183,7 @@ Within a day, at fixed pump speed (scratchpad `pid/tin_fit.py`):
   not the flow. With `Tin` in the fit, `teb` adds nothing (−0.02 %/K).
 - `teb` only looked right before because it follows `Tin` across seasons;
   within a day `teb` hardly changes while `Tin` follows the load.
-- M10 Bitters: not usable. The scratch extraction does not run
+- M10 Bitters: not usable. `extract.py` does not run
   `check_flow_probe`, and M10 Flow2 has had zero dropouts since 2019 (meter
   replaced April 2018). Rerun with the flow-probe repair before quoting it.
 - Across days and months the M10 coefficients swing by up to ±1 %/K (season,
