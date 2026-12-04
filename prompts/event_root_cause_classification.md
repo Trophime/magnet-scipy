@@ -47,10 +47,10 @@ Ordering events needs one time axis. Measured on M8, M9 and M10 (scripts in
 |---|---|---|
 | Cirrus ↔ dmesg | wall = dmesg uptime + constant per boot of the pupitre computer, no drift; matches within 3–20 ms | `Connexion CIRUS GR1 OK` ↔ A1 `Nouvelle connection` (NOTES_cirrus_M9_2026-09-19_20) |
 | Cirrus ↔ pupitre (1 Hz) | Cirrus ≈ pupitre time label + 0.5 s (rows are whole seconds, sample ≈ 0.5 s into the second); 23 ramps, IQR −0.56…−0.44 s, no drift over 3.5 h | A1 ramp start in `Idcct1` vs Cirrus command, M9 2026-09-19 only |
-| pigbrother ↔ Cirrus, within a file | **pigbrother time (`wf_start_time` + i·dt) runs fast by 0.173 % = +6.23 s/h**, the same in M8, M9, M10, Overview and Archive (Overview 0.5 s below Archive) | `Référence_A1–A4` ramp starts vs Cirrus setpoints, 328 Overview files 2025-03 → 2026-11, typical rms 0.1 s |
+| pigbrother ↔ Cirrus, within a file | **pigbrother time (`wf_start_time` + `t`) runs fast by 0.173 % = +6.23 s/h**, the same in M8, M9, M10, Overview and Archive. `t` is python_magnetrun's `i·dt + wf_start_offset` (0.5 s for Overview, 1/240 s for Archive files); with it Overview and Archive give the same file-start offset (bare `i·dt` put the Overview 0.5 s below) | `Référence_A1–A4` ramp starts vs Cirrus setpoints, 328 Overview files 2025-03 → 2026-11, typical rms 0.1 s |
 | pigbrother ↔ dmesg uptime (2023, no Cirrus) | same +0.171–0.177 %; after correction, residual drift within ±0.07 s/h; uptime → pigbrother constant identical on 19 and 20 Sept 2023 (to 0.1 s) | 75 dmesg commands matched to 191 ramp starts |
-| pigbrother ↔ pupitre (2019–2024, no Cirrus) | drift 6.09–6.15 s/h until 2020 Q3, then 6.23 s/h; file start ≈ 0 … +0.4 s vs the pupitre clock, except **2020 Q1: +221 s on M9 and M10 alike** (constant) and **2022: pupitre clocks running fast and reset** (M10 −5.5 then −17 s/day, M9 ≈ −1 s/day with jumps up to +155 s; the within-file drift drops by the same rate, 6.00 and 5.52 s/h, which pins the fault on the pupitre side) | current ramps `Courant_Ax` ↔ pupitre `Idcctx`, 794 good Overview files M9/M10; method checked against Cirrus on 2026-09-19/20 (within 0.4–0.9 s) |
-| pigbrother file start vs Cirrus | Overview: ≈ 0.0 s (2025-04 → 07), ≈ −0.5 s (2025-09 → 2026-06); **from mid-2026 the pigbrother wall clock slides about −1 s/day, with resets** (M9: −1.9 s on 15 Sept 2026 → −10.9 s on 24 Sept, back to −1.8 s on the 25th; M9 and M10 slide together) | same survey |
+| pigbrother ↔ pupitre (2019–2024, no Cirrus) | drift 6.09–6.15 s/h until 2020 Q3, then 6.23 s/h; file start ≈ +0.5 … +0.9 s vs the pupitre clock, except **2020 Q1: +221 s on M9 and M10 alike** (constant) and **2022: pupitre clocks running fast and reset** (M10 −5.5 then −17 s/day, M9 ≈ −1 s/day with jumps up to +155 s; the within-file drift drops by the same rate, 6.00 and 5.52 s/h, which pins the fault on the pupitre side) | current ramps `Courant_Ax` ↔ pupitre `Idcctx`, 756 good Overview files M9/M10; method checked against Cirrus on 2026-09-19/20 (within 0.4–0.9 s) |
+| pigbrother file start vs Cirrus | Overview: ≈ +0.5 s (2025-04 → 07), ≈ 0.0 s (2025-09 → 2026-06); **from mid-2026 the pigbrother wall clock slides about −1 s/day, with resets** (M9: −1.4 s on 15 Sept 2026 → −10.4 s on 24 Sept, back to −1.3 s on the 25th; M9 and M10 slide together) | same survey |
 
 Consequences:
 
@@ -59,7 +59,8 @@ Consequences:
   pupitre clocks walked by up to 17 s/day in 2022. Fit the offsets per file
   against the best reference of the period (Cirrus from 2025-03, dmesg uptime
   where it has commands, otherwise the pupitre ramps, checking for walks).
-- Correct pigbrother times per file: t_true = wf_start_time + (i·dt)/(1.001732) − a,
+- Correct pigbrother times per file: t_true = wf_start_time + t/(1.001732) − a
+  (`t` = python_magnetrun time column, offsets above in that convention),
   with the start offset a fitted per file (ramps vs Cirrus commands, or vs dmesg
   commands, or vs pupitre ramps when neither exists). Precision about 10 ms with
   the Archive.
@@ -144,22 +145,36 @@ Consequences:
    | M9 2026-09-19 trip | regulation? |
    | M9 2024-08-04 `Interne7` step | magnet-local, no trip |
    | M9 2024-07-16 (C7) | negative control (65 Default captures, no fault) |
-   | **M9Bitters-newBi09 failure, 2026-05-05** ("inner bitter coil dead") | magnet: the one confirmed magnet failure covered by Cirrus, dmesg and Spike files |
-   | M9Bitters failure, 2023-06-08 | magnet, waveform-only (no Cirrus) |
+   | **M9Bitters-newBi09 failure, 2026-05-05** (inner coil M9_newBi09 dead) | magnet: the one confirmed magnet failure covered by Cirrus, dmesg and Spike files |
+   | **M23072801 removed 2024-08-06** (user: spikes mostly on `Interne6` / `Interne7`, group `TENSIONS_AIMANTS` of the pigbrother files = outer helix pairs H11H12 / H13H14) | magnet, local, progressive: Spike files from 2024-07-18, Default and dmesg, no Cirrus; same period: Default files 0–10/month → 88 in July 2024, insert-loop R +12 % at high speed, `Interne7` −1.34 V spike (2024-07-19) and +0.10 V step (2024-08-04) |
+
+   Not a failure case: M9Bitters on 2023-06-08. Its inner coil M9Bi was only
+   retired, its disks reused to make M9_newBi08 (MagnetDB corrected: status
+   `retired`, `retired_parts` [M9Bi]); the outer coil M9Be went on.
 
 4. **Spikes per tap** (inner vs outer Bitter, each insert pair), not per file:
-   check whether spikes build up on one coil before a failure (user: the
-   M9Bitters were retired because of too many spikes; no spike files exist
-   before 2024-07). Test on newBi09 before 2026-05-05.
+   check whether spikes build up on one coil before a failure (no spike
+   files exist before 2024-07). Test on newBi09 before 2026-05-05, and on
+   M23072801 in July–Aug 2024 (`Interne6`/`Interne7`), together with the
+   insert-loop ψ at 2800 rpm on the same days: does the hydraulic rise come
+   before, with or after the spikes, and do both appear only above a given
+   current? Hypothesis to test: field-induced deformation of the outer
+   helices narrowing their cooling channels (R up at high current, local
+   heating, spikes).
 
 Start with the newBi09 case (step 3 → 1 on a single event).
 
 ## Open questions
 
-- Where were the M9Bitters spikes detected before 2024-07 (operator logs,
-  specific analysis, 120 Hz Archive voltages)?
-- Is `ERR COILS` raised by the pupitre's own coil-voltage thresholds, and on
-  which taps / thresholds?
+- `ERR COILS` (pupitre coil-voltage check, related to the pupitre `DRcoil`
+  columns according to the user; no documented thresholds). Empirical, from
+  658 261 M9 dmesg lines on 147 days 2016–2026 (u and dr logged since
+  2022-09): plain lines (warning) from |dr| ≈ 9, `ERR COILS DEFAULT !`
+  (trip) from |dr| ≈ 12 (1 % / 5 % quantiles 11.8 / 13.1), `Recharge OK`
+  near 9 (hysteresis); never below ~5–6.5 kA. Units of dr unknown. Coil
+  numbers 1–16 = `Ucoil1–16` (1–14 insert, 15–16 Bitters); bursts mostly on
+  coils 14, 10, 15, 16, 11, 13. Confirm the thresholds and dr units with the
+  pupitre software if possible.
 - Housing attribution for Cirrus trips under local operation (99 trips).
 
 ## Related
