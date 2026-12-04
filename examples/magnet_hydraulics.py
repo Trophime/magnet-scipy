@@ -7,10 +7,21 @@ insert channels (``FlowH``, ``RpmH``, ``HPH``, ``IH``, ``UH``, ``TinH``) or
 the Bitter ones (``...B``), chosen from the magnet type and the housing
 configuration at the date of each run. ``ΔP = HP - BP``.
 
+Flow-probe faults are detected and filled first, run by run, with
+:func:`magnet_scipy.flow_probe.check_flow_probe` (flow checked against the
+pump set point and the pump head ``HP - BP``; ``dropout`` = flow 0 while the
+head says water flows, ``stuck`` = meter held at a value, ``probe`` = off both
+witnesses). Repaired samples take the head witness shifted to the measured
+flow at the gap edges.
+
 Steady plateaus: pump speed within ``--tol`` rpm over the previous
 ``--window`` s (covers the 10-30 s flow lag), at least ``--min-len`` s long,
-flow > 1 l/s; one row per plateau with the medians. Plateaus whose ``Q/n``
-is off the assembly median by more than ``--k-tol`` are taken as flow
+flow (filled) > 1 l/s; one row per plateau with the medians, the raw flow
+and the fraction of repaired samples. A repaired flow comes from the head,
+so it would make ``ΔP`` agree with itself: plateaus with any repaired
+sample are kept for ``ψ`` (pressure only) but left out of every flow-based
+quantity (fits, ``φ``, ``R``, maps). Remaining plateaus whose ``Q/n`` is off
+the assembly median by more than ``--k-tol`` are taken as undetected flow
 sensor faults, listed and excluded.
 
 Pressure-drop models fitted per assembly (reported, not used downstream
@@ -35,7 +46,8 @@ flowmeter-free indicator of the magnet resistance; its sensitivity to the
 inlet temperature is printed next to that of ``φ``.
 
 Needs ``python_magnetrun`` and ``duckdb`` (e.g. the magnetdb-duckdb-demo
-venv with ``PYTHONPATH=~/github/python_magnetrun``)::
+venv with ``PYTHONPATH=~/github/python_magnetrun``); ``magnet_scipy.flow_probe``
+is imported from this repository::
 
     python examples/magnet_hydraulics.py --magnet M9Bitters
 """
@@ -44,6 +56,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import sys
 import warnings
 from datetime import datetime
 from multiprocessing import Pool
@@ -58,6 +71,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.colors import LinearSegmentedColormap
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # magnet_scipy from this repository
+from magnet_scipy.flow_probe import REPAIRED, check_flow_probe  # noqa: E402
 
 RHO = 1000.0  # [kg/m3]
 CP = 4180.0  # [J/kg/K]
@@ -179,7 +195,9 @@ def extract_plateaus(job: tuple) -> tuple[list[dict], str | None]:
     Returns
     -------
     list of dict
-        One dict per plateau (medians).
+        One dict per plateau: medians, with ``flow`` the probe-checked flow
+        (faults filled), ``flow_raw`` the recorded one, ``repaired`` the
+        fraction of filled samples and ``repair_kind`` their main flag.
     str or None
         Error message when the file cannot be read.
     """
@@ -197,13 +215,21 @@ def extract_plateaus(job: tuple) -> tuple[list[dict], str | None]:
         return [], None
     rpm, flow, hp, bp = (_column(df, k, n) for k in (ch["rpm"], ch["flow"], ch["hp"], "BP"))
     cur, volt, tin = (_column(df, k, n) for k in (ch["current"], ch["voltage"], ch["tin"]))
+    t = _column(df, "t", n)
+    if not np.isfinite(t).all():
+        t = np.arange(n, dtype=float)
+    probe, _ = check_flow_probe(t, flow, rpm, hp, bp)
+    used = probe.flow_filled.to_numpy(dtype=float)
+    flag = probe.flag.to_numpy()
+    repaired = np.isin(flag, REPAIRED)
     s = pd.Series(rpm)
     spread = s.rolling(window).max() - s.rolling(window).min()
-    steady = np.flatnonzero((spread <= tol).to_numpy() & (rpm > 0) & (flow > 1.0))
+    steady = np.flatnonzero((spread <= tol).to_numpy() & (rpm > 0) & (used > 1.0))
     rows = []
     for seg in np.split(steady, np.flatnonzero(np.diff(steady) > 1) + 1):
         if seg.size < min_len:
             continue
+        kinds = pd.Series(flag[seg][repaired[seg]]).value_counts()
         rows.append(
             {
                 "file": path.name,
@@ -211,7 +237,10 @@ def extract_plateaus(job: tuple) -> tuple[list[dict], str | None]:
                 "t0": float(seg[0]),
                 "duration": int(seg.size),
                 "rpm": np.median(rpm[seg]),
-                "flow": np.median(flow[seg]),
+                "flow": np.median(used[seg]),
+                "flow_raw": np.median(flow[seg]),
+                "repaired": float(repaired[seg].mean()),
+                "repair_kind": kinds.index[0] if len(kinds) else "",
                 "dp": np.nanmedian(hp[seg] - bp[seg]),
                 "current": np.nanmedian(cur[seg]),
                 "power": np.nanmedian(volt[seg] * cur[seg]),
@@ -241,7 +270,10 @@ def load_plateaus(exps: pd.DataFrame, datadir: Path, args: argparse.Namespace, c
         Plateaus with the experiment columns (``housing``, ``assembly``, ...).
     """
     if cache.exists() and not args.refresh:
-        return pd.read_csv(cache, parse_dates=["start", "commissioned"])
+        d = pd.read_csv(cache, parse_dates=["start", "commissioned"])
+        if "repaired" in d.columns:
+            return d
+        print(f"{cache.name} predates the flow-probe check: re-extracting")
     jobs, missing = [], []
     for e in exps.itertuples():
         path = datadir / e.housing / e.file
@@ -329,7 +361,8 @@ def temperature_sensitivity(hi: pd.DataFrame) -> dict[str, float]:
 
 
 def _trend(hi: pd.DataFrame, col: str) -> float:
-    """Return the linear trend of *col* over time [%/year of its median]."""
+    """Return the linear trend of *col* over time [%/year of its median], NaN rows skipped."""
+    hi = hi.dropna(subset=[col])
     years = (hi.start - hi.start.min()).dt.total_seconds() / (365.25 * 86400)
     return 100 * np.polyfit(years, hi[col], 1)[0] / hi[col].median() if len(hi) > 10 else np.nan
 
@@ -354,6 +387,10 @@ def plot_timeline(d: pd.DataFrame, hi: pd.DataFrame, fits: pd.DataFrame, magnet:
     for ax, (col, ylab, ttl) in zip(axes, panels):
         _assembly_bands(ax, d)
         ax.scatter(hi.start, hi[col], s=4, lw=0, alpha=0.35, color=BLUE)
+        rep = hi[hi.repaired > 0]
+        if col == "psi" and len(rep):
+            ax.scatter(rep.start, rep.psi, s=8, lw=0, alpha=0.8, color=ORANGE, label=f"flow repaired ({len(rep)} plateaus, ψ only)")
+            ax.legend(frameon=False, fontsize=8, loc="upper left")
         med = hi.set_index("start")[col].sort_index().rolling("30D", min_periods=10).median()
         ax.plot(med.index, med.values, color=BLUE_DARK, lw=1.5)
         lo_q, hi_q = hi[col].quantile([0.005, 0.995])
@@ -602,40 +639,48 @@ def main() -> None:
     print(f"{args.magnet} ({exps.type.iloc[0]}): {len(exps)} experiments in {exps.assembly.nunique()} assemblies, housings {sorted(exps.housing.unique())}")
     d = load_plateaus(exps, args.datadir, args, out / f"{args.magnet}_plateaus.csv")
     d = d[(d.rpm >= 900) & (d.flow > 1) & (d.flow <= 160) & (d.dp > 0)].copy()
+    d["repaired"] = d.repaired.fillna(0.0)
     d["power"] = d.power.fillna(0).clip(lower=0)
     d["tm"] = d.tin + d.power / (2 * RHO * CP * d.flow / 1000)
     d = d[d.tm.between(0, 100)]
     d["mu"] = water_viscosity(d.tm)
+    rep = d.repaired > 0
+    if rep.any():
+        days = d[rep].start.dt.date.nunique()
+        kinds = d[rep].repair_kind.value_counts().to_dict()
+        print(f"{rep.sum()} plateaus with a repaired flow (flow-probe faults {kinds}) on {days} days: kept for ψ only")
     k = d.flow / d.rpm
-    off = (k / k.groupby(d.assembly).transform("median") - 1).abs() > args.k_tol
+    off = ~rep & ((k / k[~rep].groupby(d.assembly[~rep]).median().reindex(d.assembly).to_numpy() - 1).abs() > args.k_tol)
     if off.any():
         days = d[off].start.dt.date.value_counts().sort_index()
-        print(f"{off.sum()} plateaus with Q/n off the assembly median by > {100 * args.k_tol:.0f} % (flow sensor faults) excluded, on {len(days)} days:")
+        print(f"{off.sum()} plateaus with Q/n off the assembly median by > {100 * args.k_tol:.0f} % (undetected flow sensor faults) excluded, on {len(days)} days:")
         print("   " + ", ".join(f"{t} ({c})" for t, c in days.items()))
     d = d[~off]
+    meas = d.repaired == 0  # flow measured on the whole plateau
 
-    fits = fit_models(d)
+    fits = fit_models(d[meas])
     fits.round(4).to_csv(out / f"{args.magnet}_fits_per_assembly.csv", index=False)
     d = d.merge(fits[["assembly", "dp0 [bar]"]], on="assembly").rename(columns={"dp0 [bar]": "dp0"})
-    d["phi"] = 1000 * d.flow / d.rpm
+    meas = d.repaired == 0
+    d["phi"] = (1000 * d.flow / d.rpm).where(meas)
     d["psi"] = 1e6 * (d.dp - d.dp0) / d.rpm**2
-    d["R"] = 1e4 * (d.dp - d.dp0) / d.flow**2
+    d["R"] = (1e4 * (d.dp - d.dp0) / d.flow**2).where(meas)
     hi = d[d.rpm >= args.n_min].copy()
 
     pd.set_option("display.width", 200)
     print(fits.drop(columns=["first", "last"]).round(3).to_string(index=False))
-    sens = temperature_sensitivity(hi)
+    sens = temperature_sensitivity(hi[hi.repaired == 0])
     print(f"inlet temperature sensitivity (n ≥ {args.n_min:.0f} rpm): φ {sens['phi']:+.2f} %/K, ψ {sens['psi']:+.2f} %/K")
     print(
         f"trends over {(hi.start.max() - hi.start.min()).days / 365.25:.1f} years (n ≥ {args.n_min:.0f} rpm): "
         f"φ {_trend(hi, 'phi'):+.2f} %/yr, ψ {_trend(hi, 'psi'):+.2f} %/yr, R {_trend(hi, 'R'):+.2f} %/yr"
     )
     plot_timeline(d, hi, fits, args.magnet, args.n_min, out)
-    plot_diagnostic(hi, args.magnet, args.n_min, out)
-    plot_maps(d, args.magnet, out)
+    plot_diagnostic(hi[hi.repaired == 0], args.magnet, args.n_min, out)
+    plot_maps(d[d.repaired == 0], args.magnet, out)
     events, spike_start = overview_events(args.db, sorted(exps.file.unique()), sorted(exps.housing.unique()))
     events.drop(columns="files").to_csv(out / f"{args.magnet}_overview_events.csv", index=False)
-    plot_flow_events(d, events, spike_start, exps.file.nunique(), args.magnet, out)
+    plot_flow_events(d[d.repaired == 0], events, spike_start, exps.file.nunique(), args.magnet, out)
     print(f"outputs in {out}")
 
 
