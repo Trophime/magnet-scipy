@@ -1,7 +1,11 @@
-"""Paths and small readers shared by the clock-alignment scripts."""
+"""Paths and small readers shared by the clock-alignment scripts.
+
+pupitre and pigbrother files are loaded with python_magnetrun (``PYTHONPATH=~/github/python_magnetrun``).
+"""
 
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 RECORDS = Path.home() / "LNCMIG-Data/records"
@@ -13,6 +17,59 @@ CIRRUS_MIRROR = Path.home() / "LNCMIG-Data/cirrus-test/cirrus"  # raw mirror, A1
 CIRRUS_RAW_TOOLS = DEMO / "local_analysis/cirrus_raw_validation"  # rawlog.py + out/sessions.csv (git-ignored there)
 OUT = Path(__file__).resolve().parents[1] / "results" / "clock_alignment"
 TZ = "Europe/Paris"
+
+
+def load_pigbrother(path: Path, housing: str, group: str = "Courants_Alimentations") -> tuple[dict, pd.Timestamp]:
+    """Load one group of a pigbrother TDMS file with python_magnetrun.
+
+    Parameters
+    ----------
+    path : :class:`~pathlib.Path`
+        Overview or Archive ``.tdms`` file.
+    housing : str
+        Housing name, e.g. ``"M9"``.
+    group : str
+        TDMS group; python_magnetrun maps the pre-2021 name
+        ``"Courants et Ref. Alimentations"`` to ``"Courants_Alimentations"``.
+
+    Returns
+    -------
+    dict
+        Channel name → :class:`~numpy.ndarray`; ``"t"`` [s] since the start
+        time, python_magnetrun convention ``i * wf_increment + wf_start_offset``
+        (offset 0.5 s for Overview, 1/240 s for Archive files).
+    :class:`~pandas.Timestamp`
+        ``wf_start_time``, naive UTC.
+    """
+    from python_magnetrun.MagnetRun import load_mrun
+
+    run = load_mrun(str(path), housing=housing, auto_resolve=False)
+    df = run.getMData().getTdmsData(group, None)
+    return {c: df[c].to_numpy() for c in df.columns}, pd.Timestamp(run.StartTime)
+
+
+def load_pupitre(path: Path, housing: str, columns: list[str]) -> pd.DataFrame:
+    """Load selected columns of one pupitre file with python_magnetrun.
+
+    Parameters
+    ----------
+    path : :class:`~pathlib.Path`
+        Pupitre ``.txt`` file.
+    housing : str
+        Housing name, e.g. ``"M9"``.
+    columns : list of str
+        Columns to keep; missing ones are left out.
+
+    Returns
+    -------
+    :class:`~pandas.DataFrame`
+        ``timestamp`` (pupitre time label, naive UTC) and the requested columns.
+    """
+    from python_magnetrun.MagnetRun import load_mrun
+
+    df = load_mrun(str(path), housing=housing, auto_resolve=False).getMData().Data
+    keep = ["timestamp"] + [c for c in columns if c in df.columns]
+    return pd.DataFrame({c: np.asarray(df[c].to_numpy()) for c in keep})
 
 
 def load_cirrus_csv(feed: str, day: str) -> pd.DataFrame:

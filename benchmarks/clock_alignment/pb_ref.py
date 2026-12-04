@@ -1,9 +1,11 @@
 """pigbrother clock vs Cirrus on one day: ``Référence_A1`` ramp starts (Archive 120 Hz, Overview 1 Hz).
 
 Exploratory script kept for the records (2026-12-03); see the "Clocks" section of
-prompts/event_root_cause_classification.md. Result on M9 2026-09-19: pigbrother time rebuilt as
-``wf_start_time + i*dt`` gains +6.24 s/h (0.1735 %) on Cirrus within a file, rms 8 ms over 23 ramps;
-offset at file start -5.6 s (Archive), Overview 0.5 s lower.
+prompts/event_root_cause_classification.md. Files loaded with python_magnetrun, whose time is
+``wf_start_time + i*dt + wf_start_offset`` (offset 0.5 s for Overview, 1/240 s for Archive files).
+Result on M9 2026-09-19: pigbrother time gains +6.24 s/h (0.1735 %) on Cirrus within a file, rms 8 ms
+over 23 ramps; offset at file start -5.57 s, Archive and Overview alike (with bare ``i*dt`` the Overview
+reads 0.5 s lower: python_magnetrun's Overview offset is exactly that difference).
 
 Usage::
 
@@ -12,9 +14,8 @@ Usage::
 
 import numpy as np
 import pandas as pd
-from nptdms import TdmsFile
 
-from common import OUT, PIGBROTHER, setpoints
+from common import OUT, PIGBROTHER, load_pigbrother, setpoints
 
 DAY = "2026-09-19"
 FILES = ("Fichiers_Archive/M9_Archive_260919-1418.tdms", "Fichiers_Archive/M9_Archive_260919-1939.tdms",
@@ -22,11 +23,9 @@ FILES = ("Fichiers_Archive/M9_Archive_260919-1418.tdms", "Fichiers_Archive/M9_Ar
 
 
 def reference(path) -> tuple[np.ndarray, np.ndarray, pd.Timestamp]:
-    """Return (time [s since wf_start_time], Référence_A1 [A], wf_start_time) of one TDMS file, time as stored."""
-    ch = TdmsFile.read(path)["Courants_Alimentations"]["Référence_A1"]
-    t0 = pd.Timestamp(ch.properties["wf_start_time"])
-    y = np.asarray(ch[:], dtype=float)
-    return np.arange(len(y)) * float(ch.properties["wf_increment"]), y, t0
+    """Return (python_magnetrun ``t`` [s since wf_start_time], Référence_A1 [A], wf_start_time) of one TDMS file."""
+    g, t0 = load_pigbrother(path, "M9")
+    return g["t"], np.asarray(g["Référence_A1"], dtype=float), t0
 
 
 def ramp_offsets(path, cmds: pd.DataFrame) -> pd.DataFrame:

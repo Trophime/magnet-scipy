@@ -13,7 +13,7 @@ Usage::
 import numpy as np
 import pandas as pd
 
-from common import OUT, PUPITRE, setpoints
+from common import OUT, PUPITRE, load_pupitre, setpoints
 
 DAY = "2026-09-19"
 PUPITRE_FILE = PUPITRE / "M9" / "2026.09.19 - 14:18:49.txt"
@@ -26,9 +26,10 @@ def ramp_offsets(cmds: pd.DataFrame, p: pd.DataFrame) -> pd.DataFrame:
     Parameters
     ----------
     cmds : :class:`~pandas.DataFrame`
-        Cirrus A1 setpoints from :func:`common.setpoints` (``Date`` local).
+        Cirrus A1 setpoints from :func:`common.setpoints` (``utc``).
     p : :class:`~pandas.DataFrame`
-        Pupitre data with ``t`` (local datetime) and ``Idcct1`` [A].
+        Pupitre data from :func:`common.load_pupitre`: ``timestamp`` (naive
+        UTC) and ``Idcct1`` [A].
 
     Returns
     -------
@@ -36,14 +37,14 @@ def ramp_offsets(cmds: pd.DataFrame, p: pd.DataFrame) -> pd.DataFrame:
         One row per ramp: command time, step [A], fitted slope [A/s],
         ``ramp_start_minus_cmd_s`` [s] and number of samples on the ramp.
     """
-    ref = p.t.min()
-    tp = (p.t - ref).dt.total_seconds().to_numpy()  # [s], plain floats
+    ref = p.timestamp.min()
+    tp = (p.timestamp - ref).dt.total_seconds().to_numpy()  # [s], plain floats
     ip = p.Idcct1.to_numpy(dtype=float)
     rows = []
     for r in cmds.itertuples():
         if r.target - r.prev < 400:
             continue
-        tc = (pd.Timestamp(r.Date) - ref).total_seconds()
+        tc = (pd.Timestamp(r.utc) - ref).total_seconds()
         near = (tp >= tc - 5) & (tp <= tc + 25)
         i0 = np.median(ip[near & (tp < tc - 1)])  # plateau before
         on = near & (ip > i0 + 40) & (ip < r.target - 40)
@@ -60,9 +61,7 @@ def main() -> None:
     cmds = setpoints("A1", DAY)
     lo, hi = (pd.Timestamp(f"{DAY} {t}") for t in WINDOW)
     cmds = cmds[cmds.Date.between(lo, hi)]
-    p = pd.read_csv(PUPITRE_FILE, sep="\t", skiprows=1)
-    p["t"] = pd.to_datetime(DAY + " " + p.Time)
-    d = ramp_offsets(cmds, p)
+    d = ramp_offsets(cmds, load_pupitre(PUPITRE_FILE, "M9", ["Idcct1"]))
     OUT.mkdir(parents=True, exist_ok=True)
     d.to_csv(OUT / "pupitre_ramps.csv", index=False)
     pd.set_option("display.width", 200)

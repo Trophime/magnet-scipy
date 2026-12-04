@@ -21,13 +21,12 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from nptdms import TdmsFile
 
 warnings.filterwarnings("ignore")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from dmesg_reference import parse  # noqa: E402
 
-from common import OUT, PIGBROTHER, PUPITRE  # noqa: E402
+from common import OUT, PIGBROTHER, PUPITRE, load_pigbrother  # noqa: E402
 
 PUP = PUPITRE / "M9"
 PB = PIGBROTHER / "M9" / "Overview"
@@ -49,12 +48,11 @@ def ramp_starts(path: Path) -> pd.DataFrame:
         extrapolated to the previous plateau), ``slope`` [A/s], ``from`` and
         ``to`` [A].
     """
-    g = TdmsFile.read(path)["Courants_Alimentations"]
+    g, t0 = load_pigbrother(path, "M9")
+    tt = g["t"]  # [s] since t0, python_magnetrun convention
     rows = []
     for feed in ("A1", "A2", "A3", "A4"):
-        ch = g[f"Référence_{feed}"]
-        t0 = pd.Timestamp(ch.properties["wf_start_time"])
-        y = np.asarray(ch[:], float)
+        y = np.asarray(g[f"Référence_{feed}"], float)
         dy = np.diff(y)
         moving = np.abs(dy) > 3.0
         i = 1
@@ -65,7 +63,8 @@ def ramp_starts(path: Path) -> pd.DataFrame:
                     k += 1
                 seg = np.arange(i + 1, k + 1)  # samples on the ramp
                 if seg.size >= 3:
-                    a, b = np.polyfit(seg[1:], y[seg[1:]], 1) if seg.size >= 4 else np.polyfit(seg, y[seg], 1)
+                    fit = seg[1:] if seg.size >= 4 else seg
+                    a, b = np.polyfit(tt[fit], y[fit], 1)
                     s = (y[i] - b) / a  # [s since t0], extrapolated to the plateau value
                     rows.append({"feed": feed, "t0": t0, "s": s, "slope": a, "from": y[i], "to": y[k]})
                 i = k

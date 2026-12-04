@@ -5,16 +5,17 @@ prompts/event_root_cause_classification.md.
 
 For each Cirrus setpoint command (raw mirror, absolute time from ``rawlog.py``) attributed to a housing
 by its controller session (pupitre IP), find the matching ramp in that housing's Overview
-``Référence_<feed>`` (1 Hz), extrapolate the ramp start, and fit per file:
+``Référence_<feed>`` (1 Hz, loaded with python_magnetrun: time ``wf_start_time + i*dt + 0.5 s``),
+extrapolate the ramp start, and fit per file:
 offset = a + b * hours since ``wf_start_time`` (robust: residuals > 1 s dropped).
 
-Result (328 files M8/M9/M10, 2025-03 → 2026-11): b = +6.23 s/h (0.173 %) everywhere; a ≈ 0 s
-(2025-04 → 07), ≈ -0.5 s (2025-09 → 2026-06), sliding ≈ -1 s/day with resets from mid-2026.
+Result (328 files M8/M9/M10, 2025-03 → 2026-11): b = +6.23 s/h (0.173 %) everywhere; a ≈ +0.5 s
+(2025-04 → 07), ≈ 0 s (2025-09 → 2026-06), sliding ≈ -1 s/day with resets from mid-2026.
 
 Needs the raw Cirrus mirror and ``rawlog.py`` + ``out/sessions.csv`` from
 magnetdb-duckdb-demo ``local_analysis/cirrus_raw_validation`` (git-ignored there), see common.py.
 Writes cirrus_commands.csv, ramps.csv and fits.csv to benchmarks/results/clock_alignment/
-(about 3.5 min with 16 workers).
+(about 2.5 min with 16 workers). Needs ``PYTHONPATH=~/github/python_magnetrun``.
 
 Usage::
 
@@ -32,7 +33,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
-from common import CIRRUS_MIRROR, CIRRUS_RAW_TOOLS, OUT, PIGBROTHER
+from common import CIRRUS_MIRROR, CIRRUS_RAW_TOOLS, OUT, PIGBROTHER, load_pigbrother
 
 warnings.filterwarnings("ignore")
 RAW = CIRRUS_RAW_TOOLS
@@ -110,24 +111,18 @@ def one_file(job: tuple) -> tuple[list[dict], dict | None]:
         None when fewer than 3 ramps match.
     """
     housing, path, cmds = job
-    from nptdms import TdmsFile
-
     try:
-        g = TdmsFile.read(path)["Courants_Alimentations"]
+        g, t0 = load_pigbrother(path, housing)
     except Exception:  # noqa: BLE001
         return [], None
     rows = []
-    t0 = None
+    tt = g["t"]  # [s] since t0, python_magnetrun convention
+    span = tt[-1] if len(tt) else 0
     for feed in ("A1", "A2", "A3", "A4"):
         name = f"Référence_{feed}"
-        if name not in [c.name for c in g.channels()]:
+        if name not in g:
             continue
-        ch = g[name]
-        t0 = pd.Timestamp(ch.properties["wf_start_time"])
-        dt = float(ch.properties["wf_increment"])
-        y = np.asarray(ch[:], dtype=float)
-        tt = (np.arange(len(y)) * dt)  # [s] since t0
-        span = tt[-1] if len(tt) else 0
+        y = np.asarray(g[name], dtype=float)
         cf = cmds[(cmds.feed == feed)]
         for r in cf.itertuples():
             tc = (r.utc - t0).total_seconds()  # command in "pb seconds" if no offset

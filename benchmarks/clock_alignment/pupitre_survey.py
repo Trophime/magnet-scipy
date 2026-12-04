@@ -4,13 +4,16 @@ Exploratory script kept for the records (2026-12-03); see the "Clocks" section o
 prompts/event_root_cause_classification.md.
 
 Current ramps are detected on both sides on the same converters: pupitre ``Idcct1-4`` (1 Hz, time labels
-of the pupitre computer) and pigbrother Overview ``Courant_A1-A4`` (1 Hz, ``wf_start_time + i*dt``). Pairs
-are found per converter by the most frequent difference once the known pigbrother drift (0.1732 %) is
-removed, then per Overview file: offset = a + b * hours since ``wf_start_time``, with offset =
-pigbrother ramp start (as stored) minus pupitre ramp start (both in local time).
+of the pupitre computer) and pigbrother Overview ``Courant_A1-A4`` (1 Hz, python_magnetrun time
+``wf_start_time + i*dt + 0.5 s``), both loaded with python_magnetrun. Pairs are found per converter by
+the most frequent difference once the known pigbrother drift (0.1732 %) is removed, then per Overview
+file: offset = a + b * hours since ``wf_start_time``, with offset = pigbrother ramp start (as loaded)
+minus pupitre ramp start (both in UTC).
 
 Reference: on M9 2026-09-19 the pupitre labels are 0.49 s ahead of Cirrus (ramps.py), so
 pigbrother - Cirrus ≈ a - 0.5 s at the file start.
+
+Needs ``PYTHONPATH=~/github/python_magnetrun``.
 
 Usage::
 
@@ -27,7 +30,7 @@ from multiprocessing import Pool
 import numpy as np
 import pandas as pd
 
-from common import OUT, PIGBROTHER, PUPITRE, TZ
+from common import OUT, PIGBROTHER, PUPITRE, TZ, load_pigbrother, load_pupitre
 
 warnings.filterwarnings("ignore")
 DRIFT = 6.235 / 3600  # pigbrother sample clock [fraction], from survey.py and dmesg2023.py
@@ -78,20 +81,23 @@ def ramp_starts(t: np.ndarray, y: np.ndarray) -> list[tuple[float, float, float,
     return out
 
 
-def _local_seconds(ts: pd.Series | pd.DatetimeIndex) -> np.ndarray:
-    """Seconds since 1970 of naive local datetimes (treated as UTC for arithmetic)."""
+def _utc_seconds(ts: pd.Series | pd.DatetimeIndex) -> np.ndarray:
+    """Seconds since 1970 of naive UTC datetimes."""
     return (pd.DatetimeIndex(ts) - pd.Timestamp("1970-01-01")).total_seconds().to_numpy()
 
 
-def pupitre_ramps(path) -> list[dict]:
-    """Return the ramp starts of one pupitre file (local time, pupitre labels)."""
+def pupitre_ramps(job: tuple) -> list[dict]:
+    """Return the ramp starts of one pupitre file ``(housing, path)`` (UTC s, pupitre labels)."""
+    housing, path = job
     try:
-        p = pd.read_csv(path, sep="\t", skiprows=1, usecols=["Date", "Time"] + [a for a, _ in PAIRS])
+        p = load_pupitre(path, housing, [a for a, _ in PAIRS])
     except Exception:  # noqa: BLE001 - unreadable or old format
         return []
-    t = _local_seconds(pd.to_datetime(p.Date + " " + p.Time, format="%Y.%m.%d %H:%M:%S", errors="coerce"))
+    t = _utc_seconds(p.timestamp)
     rows = []
     for col, _ in PAIRS:
+        if col not in p:
+            continue
         y = p[col].to_numpy(dtype=float)
         ok = np.isfinite(t) & np.isfinite(y)
         for s, lo, hi, a in ramp_starts(t[ok], y[ok]):
@@ -99,30 +105,19 @@ def pupitre_ramps(path) -> list[dict]:
     return rows
 
 
-def overview_ramps(path) -> tuple[list[dict], float | None]:
-    """Return the ramp starts of one Overview file (seconds since wf_start_time) and its start [local s]."""
-    from nptdms import TdmsFile
-
+def overview_ramps(housing: str, path) -> tuple[list[dict], float | None]:
+    """Return the ramp starts of one Overview file (python_magnetrun ``t`` [s]) and its start [UTC s]."""
     try:
-        tdms = TdmsFile.read(path)
-    except Exception:  # noqa: BLE001
+        g, start = load_pigbrother(path, housing)
+    except Exception:  # noqa: BLE001 - unreadable, or no Courants_Alimentations group
         return [], None
-    # group name changed over time ("Courants et Ref. Alimentations" before late 2021, "Courants_Alimentations" after)
-    g = next((g for g in tdms.groups() if "Courant_A1" in [c.name for c in g.channels()]), None)
-    if g is None:
-        return [], None
-    rows, t0 = [], None
+    rows = []
     for col, chan in PAIRS:
-        if chan not in [c.name for c in g.channels()]:
+        if chan not in g:
             continue
-        ch = g[chan]
-        start = pd.Timestamp(ch.properties["wf_start_time"]).tz_localize("UTC").tz_convert(TZ).tz_localize(None)
-        t0 = _local_seconds([start])[0]
-        y = np.asarray(ch[:], dtype=float)
-        s_rel = np.arange(len(y)) * float(ch.properties["wf_increment"])
-        for s, lo, hi, a in ramp_starts(s_rel, y):
+        for s, lo, hi, a in ramp_starts(g["t"], np.asarray(g[chan], dtype=float)):
             rows.append({"chan": col, "s": s, "from": lo, "to": hi, "slope": a})
-    return rows, t0
+    return rows, _utc_seconds([start])[0]
 
 
 def fit_file(job: tuple) -> tuple[list[dict], dict | None]:
@@ -132,7 +127,7 @@ def fit_file(job: tuple) -> tuple[list[dict], dict | None]:
     ----------
     job : tuple
         ``(housing, path, pupitre_ramps)``: housing, Overview file and the
-        pupitre ramps of that housing (``chan``, ``t`` [local s], ``from``, ``to``).
+        pupitre ramps of that housing (``chan``, ``t`` [UTC s], ``from``, ``to``).
 
     Returns
     -------
@@ -143,7 +138,7 @@ def fit_file(job: tuple) -> tuple[list[dict], dict | None]:
         None with fewer than 3 pairs.
     """
     housing, path, pr = job
-    orows, t0 = overview_ramps(path)
+    orows, t0 = overview_ramps(housing, path)
     if not orows or t0 is None:
         return [], None
     o = pd.DataFrame(orows)
@@ -182,7 +177,7 @@ def fit_file(job: tuple) -> tuple[list[dict], dict | None]:
             res = p.offset_s - (a + b * p.elapsed_h)
         keep = (res.abs() < 1.0).to_numpy()
     p = p.assign(housing=housing, file=path.name)
-    fit = {"housing": housing, "file": path.name, "t0_local": pd.Timestamp(t0, unit="s"), "n": len(p),
+    fit = {"housing": housing, "file": path.name, "t0_utc": pd.Timestamp(t0, unit="s"), "n": len(p),
            "n_kept": int(keep.sum()), "a_s": a, "b_s_per_h": b, "rms_s": float(res[keep].std()),
            "span_h": float(np.ptp(p.elapsed_h[keep])), "chans": ",".join(sorted(p.chan[keep].unique()))}
     return p[keep].to_dict("records"), fit
@@ -214,13 +209,14 @@ def main() -> None:
                 ov_jobs.append((h, f))
     print(f"{len(pup_jobs)} pupitre files, {len(ov_jobs)} Overview files")
     with Pool(args.jobs) as pool:
-        pr = pool.map(pupitre_ramps, [f for _, f in pup_jobs], chunksize=4)
+        pr = pool.map(pupitre_ramps, pup_jobs, chunksize=4)
     pup = pd.DataFrame([dict(r, housing=h) for (h, _), rows in zip(pup_jobs, pr) for r in rows])
     print(f"{len(pup)} pupitre ramp starts")
     jobs = []
     for h, f in ov_jobs:
         start = datetime.strptime(re.search(r"_(\d{6}-\d{4})\.tdms$", f.name)[1], "%y%m%d-%H%M")
-        t_start = _local_seconds([pd.Timestamp(start)])[0]
+        t_start = _utc_seconds([pd.Timestamp(start).tz_localize(TZ, ambiguous=True, nonexistent="shift_forward")
+                                .tz_convert("UTC").tz_localize(None)])[0]
         ph = pup[(pup.housing == h) & (pup.t > t_start - 3600) & (pup.t < t_start + 40 * 3600)]
         if len(ph) >= 3:
             jobs.append((h, f, ph))
@@ -232,7 +228,7 @@ def main() -> None:
                 fits.append(fit)
     OUT.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(pairs).to_csv(OUT / f"pupitre_pairs_{tag}.csv", index=False)
-    f = pd.DataFrame(fits).sort_values("t0_local") if fits else pd.DataFrame()
+    f = pd.DataFrame(fits).sort_values("t0_utc") if fits else pd.DataFrame()
     f.to_csv(OUT / f"pupitre_fits_{tag}.csv", index=False)
     print(f"{len(f)} Overview files fitted")
     if len(f):

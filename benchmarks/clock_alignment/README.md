@@ -10,32 +10,37 @@ ramps they produce (pupitre currents, pigbrother `Référence_A1–A4`).
 |---|---|---|
 | `ramps.py` | pupitre (1 Hz) vs Cirrus, M9 2026-09-19: A1 ramp starts in `Idcct1` | `pupitre_ramps.csv` |
 | `pb_ref.py` | pigbrother Archive and Overview vs Cirrus, M9 2026-09-19: offset and drift per file | `pigbrother_ramps.csv` |
-| `survey.py` | pigbrother Overview vs Cirrus, all Cirrus days, M8/M9/M10 (≈ 3.5 min) | `cirrus_commands.csv`, `ramps.csv`, `fits.csv` |
+| `survey.py` | pigbrother Overview vs Cirrus, all Cirrus days, M8/M9/M10 (≈ 2.5 min) | `cirrus_commands.csv`, `ramps.csv`, `fits.csv` |
 | `dmesg2023.py` | pigbrother Overview vs dmesg uptime, M9 19–20 Sept 2023 (no Cirrus) | `dmesg2023_pairs.csv` |
-| `pupitre_survey.py` | pigbrother Overview vs pupitre clock, any period (current ramps `Courant_Ax` ↔ `Idcctx`), e.g. 2024 (≈ 1.5 min) | `pupitre_fits_<start>_<end>.csv`, `pupitre_pairs_<start>_<end>.csv` |
-| `common.py` | paths, Cirrus CSV reader, setpoint extraction | — |
+| `pupitre_survey.py` | pigbrother Overview vs pupitre clock, any period (current ramps `Courant_Ax` ↔ `Idcctx`), e.g. 2024 (≈ 1 min) | `pupitre_fits_<start>_<end>.csv`, `pupitre_pairs_<start>_<end>.csv` |
+| `common.py` | paths, pupitre/pigbrother loaders (python_magnetrun), Cirrus CSV reader, setpoint extraction | — |
 
 ## Results
 
 - **Cirrus ↔ pupitre:** Cirrus ≈ pupitre time label + 0.5 s (rows are whole
   seconds, sample about 0.5 s into the second); no drift over 3.5 h. One day.
-- **pigbrother within a file:** time rebuilt as `wf_start_time + i·dt` runs
-  fast by **0.173 % (+6.23 s/h)**, in every housing, Overview and Archive alike,
+- **Time convention:** pigbrother time is python_magnetrun's
+  `wf_start_time + t`, with `t = i·dt + wf_start_offset` (0.5 s for
+  Overview, 1/240 s for Archive files). All file-start offsets below are in
+  that convention; with bare `i·dt` the Overview offsets read 0.5 s lower
+  (and the Overview 0.5 s below the Archive of the same period).
+- **pigbrother within a file:** pigbrother time runs fast by
+  **0.173 % (+6.23 s/h)**, in every housing, Overview and Archive alike,
   in 2023 (vs dmesg uptime) and 2025–2026 (vs Cirrus).
-- **pigbrother file start vs Cirrus:** Overview ≈ 0.0 s (2025-04 → 07),
-  ≈ −0.5 s (2025-09 → 2026-06); from mid-2026 the pigbrother wall clock slides
+- **pigbrother file start vs Cirrus:** Overview ≈ +0.5 s (2025-04 → 07),
+  ≈ 0.0 s (2025-09 → 2026-06); from mid-2026 the pigbrother wall clock slides
   about −1 s/day with resets (M9 and M10 together).
 - **2019–2024 (no Cirrus, `pupitre_survey.py`, vs the pupitre clock;** the
   method reproduces the Cirrus-based offsets within 0.4–0.9 s on M9
-  2026-09-19/20; 794 good Overview files, M9 and M10):
+  2026-09-19/20; 756 good Overview files, M9 and M10):
 
   | Period | Within-file drift | File start vs pupitre | Reading |
   |---|---|---|---|
-  | 2019 Q2 – 2020 Q3 | 6.09–6.15 s/h (0.170 %) | ≈ 0 s (M9 2019: −0.8 s) | slightly slower pigbrother sample clock |
-  | 2020 Q1 | 6.09–6.12 s/h | +220 … +222 s, M9 and M10 alike, constant | fixed offset common to both housings (shared pigbrother clock, probably) |
-  | 2020 Q4 – 2021 Q4 | 6.23 s/h | +0.1 … +0.4 s | normal |
+  | 2019 Q2 – 2020 Q3 | 6.09–6.15 s/h (0.170 %) | ≈ +0.5 s (M9 2019: −0.4 s) | slightly slower pigbrother sample clock |
+  | 2020 Q1 | 6.09–6.12 s/h | +221 … +222 s, M9 and M10 alike, constant | fixed offset common to both housings (shared pigbrother clock, probably) |
+  | 2020 Q4 – 2021 Q4 | 6.23 s/h | +0.6 … +0.9 s | normal |
   | 2022 | 5.5–6.2 s/h | walks and jumps: M10 ≈ −5.5 s/day (May–July) and ≈ −17 s/day (late Sept–Nov), M9 ≈ −1 s/day with jumps up to +155 s | **pupitre clocks** running fast, reset now and then |
-  | 2023 – 2024 | 6.23 s/h (2024: M9 IQR 6.228–6.243) | ≈ 0 … +0.3 s | normal |
+  | 2023 – 2024 | 6.23 s/h (2024: M9 IQR 6.228–6.243) | ≈ +0.5 … +0.8 s | normal |
 
   Telling which clock moved: pigbrother's within-file time comes from its
   sample count, so a pupitre clock running fast lowers the measured
@@ -44,26 +49,29 @@ ramps they produce (pupitre currents, pigbrother `Référence_A1–A4`).
   pigbrother wall-clock error moves the file start offsets but leaves the
   within-file drift at 6.23 s/h (the mid-2026 slide measured against Cirrus).
 - Overview files before late 2021 use the group `Courants et Ref.
-  Alimentations` (same channel names); some 2021 files hold only `Puissances`
+  Alimentations` (same channel names; python_magnetrun maps it to
+  `Courants_Alimentations`); some 2021 files hold only `Puissances`
   and are skipped. Overview files exist from 2019-05 (M9) and 2020 (M10).
 - Correction per pigbrother file:
-  `t_true = wf_start_time + (i·dt) / 1.001732 − a`, with `a` fitted per file.
+  `t_true = wf_start_time + t / 1.001732 − a`, with `a` fitted per file.
 
 ## Running
 
-Use the magnetdb-duckdb-demo venv (it has `nptdms`, `pandas`, `numpy`) and run
-from this directory, so that `common.py` is importable:
+pupitre and pigbrother files are loaded with python_magnetrun
+(`common.load_pupitre`, `common.load_pigbrother`). Use the magnetdb-duckdb-demo
+venv with python_magnetrun on the path (its own `magnetrun-env` is broken) and
+run from this directory, so that `common.py` is importable:
 
 ```bash
 P=~/github/magnetdb-duckdb-demo/.venv/bin/python
+export PYTHONPATH=~/github/python_magnetrun
 cd benchmarks/clock_alignment
 $P ramps.py
 $P pb_ref.py
 $P survey.py
 $P dmesg2023.py
-$P pupitre_survey.py --start 2024-01-01 --end 2024-12-31
-$P pupitre_survey.py --start 2019-01-01 --end 2021-12-31   # ≈ 10 min
-$P pupitre_survey.py --start 2019-01-01 --end 2023-12-31   # ≈ 15 min
+$P pupitre_survey.py --start 2024-01-01 --end 2024-12-31   # ≈ 1 min
+$P pupitre_survey.py --start 2019-01-01 --end 2023-12-31   # ≈ 9 min
 ```
 
 Inputs (paths in `common.py`):
