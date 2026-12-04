@@ -1,7 +1,9 @@
-"""Hydraulic history of one magnet from its MagnetDB experiments.
+"""Hydraulic history of one magnet (or one part) from its MagnetDB experiments.
 
 The experiments attached to the magnet (through the assemblies it belongs
-to) are read from MagnetDB; their pupitre ``.txt`` files are loaded with
+to) are read from MagnetDB; with ``--part``, those of every magnet that
+holds the part (e.g. the outer Bitter coil ``M9Be``, shared by every M9
+Bitter set; the assembly labels then name the set). Their pupitre ``.txt`` files are loaded with
 ``python_magnetrun``. Only the cooling loop of the magnet is used: the
 insert channels (``FlowH``, ``RpmH``, ``HPH``, ``IH``, ``UH``, ``TinH``) or
 the Bitter ones (``...B``), chosen from the magnet type and the housing
@@ -50,6 +52,7 @@ venv with ``PYTHONPATH=~/github/python_magnetrun``); ``magnet_scipy.flow_probe``
 is imported from this repository::
 
     python examples/magnet_hydraulics.py --magnet M9Bitters
+    python examples/magnet_hydraulics.py --part M9Be --n-min 2000
 """
 
 from __future__ import annotations
@@ -143,6 +146,56 @@ def magnet_experiments(db: Path, magnet: str) -> pd.DataFrame:
     if df.empty:
         raise ValueError(f"no experiment attached to magnet {magnet!r} in {db}")
     return df
+
+
+def part_experiments(db: Path, part: str) -> pd.DataFrame:
+    """Return the experiments of every magnet (set) that contains a part.
+
+    A part can belong to several magnets over time, e.g. the outer Bitter
+    coil ``M9Be`` in M9Bitters, M9Bitters-newBi08, -newBi09 and -newBi10.
+
+    Parameters
+    ----------
+    db : :class:`~pathlib.Path`
+        MagnetDB DuckDB file.
+    part : str
+        Part name, e.g. ``"M9Be"``.
+
+    Returns
+    -------
+    :class:`~pandas.DataFrame`
+        Same columns as :func:`magnet_experiments`; ``partners`` reads
+        ``"<magnet holding the part> | <other magnets of the assembly>"`` so
+        the plots show which set the part was in.
+
+    Raises
+    ------
+    ValueError
+        If the part is unknown or has no experiment.
+    """
+    import duckdb
+
+    con = duckdb.connect(str(db), read_only=True)
+    df = con.execute(
+        """
+        select e.file, a.housing, a.name as assembly, a.commissioned_at as commissioned,
+               m.magnet_name || ' | ' || coalesce(
+                   (select string_agg(m2.magnet_name, ', ') from assembly_magnets m2
+                     where m2.assembly_name = a.name and m2.magnet_name <> m.magnet_name), '-') as partners,
+               mg.type
+        from experiments e
+        join assemblies a on a.name = e.assembly_name
+        join assembly_magnets m on m.assembly_name = a.name
+        join magnet_parts mp on mp.magnet_name = m.magnet_name
+        join magnets mg on mg.name = m.magnet_name
+        where mp.part_name = ?
+        order by e.file
+        """,
+        [part],
+    ).df()
+    if df.empty:
+        raise ValueError(f"no experiment attached to part {part!r} in {db}")
+    return df.drop_duplicates("file")
 
 
 def side_channels(housing: str, when: datetime, magnet_type: str) -> dict[str, str]:
@@ -608,10 +661,12 @@ def plot_flow_events(
 def main() -> None:
     """Command-line entry point."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--magnet", required=True, help="magnet name in MagnetDB, e.g. M9Bitters")
+    which = ap.add_mutually_exclusive_group(required=True)
+    which.add_argument("--magnet", help="magnet name in MagnetDB, e.g. M9Bitters")
+    which.add_argument("--part", help="part name in MagnetDB, e.g. M9Be: experiments of every magnet holding it")
     ap.add_argument("--db", type=Path, default=DEFAULT_DB, help="MagnetDB DuckDB file")
     ap.add_argument("--datadir", type=Path, help="pupitre root dir (default: python_magnetrun PUPITRE_DATA_DIR)")
-    ap.add_argument("--out", type=Path, help="output dir (default: examples/magnet_hydraulics/<magnet>)")
+    ap.add_argument("--out", type=Path, help="output dir (default: examples/magnet_hydraulics/<magnet or part>)")
     ap.add_argument("--window", type=int, default=60, help="steady window [s]")
     ap.add_argument("--tol", type=float, default=10.0, help="pump speed tolerance over the window [rpm]")
     ap.add_argument("--min-len", type=int, default=20, help="minimum plateau length [s]")
@@ -620,12 +675,13 @@ def main() -> None:
     ap.add_argument("--jobs", type=int, default=20, help="parallel workers")
     ap.add_argument("--refresh", action="store_true", help="re-extract plateaus even if cached")
     args = ap.parse_args()
+    name = args.magnet or args.part
 
     if args.datadir is None:
         from python_magnetrun.data_dirs import PUPITRE_DATA_DIR
 
         args.datadir = Path(PUPITRE_DATA_DIR)
-    out = args.out or Path(__file__).parent / "magnet_hydraulics" / args.magnet
+    out = args.out or Path(__file__).parent / "magnet_hydraulics" / name
     out.mkdir(parents=True, exist_ok=True)
     plt.rcParams.update(
         {
@@ -635,9 +691,10 @@ def main() -> None:
         }
     )
 
-    exps = magnet_experiments(args.db, args.magnet)
-    print(f"{args.magnet} ({exps.type.iloc[0]}): {len(exps)} experiments in {exps.assembly.nunique()} assemblies, housings {sorted(exps.housing.unique())}")
-    d = load_plateaus(exps, args.datadir, args, out / f"{args.magnet}_plateaus.csv")
+    exps = magnet_experiments(args.db, args.magnet) if args.magnet else part_experiments(args.db, args.part)
+    sets = f", magnets {sorted(exps.partners.str.split(' | ').str[0].unique())}" if args.part else ""
+    print(f"{name} ({exps.type.iloc[0]}): {len(exps)} experiments in {exps.assembly.nunique()} assemblies{sets}, housings {sorted(exps.housing.unique())}")
+    d = load_plateaus(exps, args.datadir, args, out / f"{name}_plateaus.csv")
     d = d[(d.rpm >= 900) & (d.flow > 1) & (d.flow <= 160) & (d.dp > 0)].copy()
     d["repaired"] = d.repaired.fillna(0.0)
     d["power"] = d.power.fillna(0).clip(lower=0)
@@ -659,7 +716,7 @@ def main() -> None:
     meas = d.repaired == 0  # flow measured on the whole plateau
 
     fits = fit_models(d[meas])
-    fits.round(4).to_csv(out / f"{args.magnet}_fits_per_assembly.csv", index=False)
+    fits.round(4).to_csv(out / f"{name}_fits_per_assembly.csv", index=False)
     d = d.merge(fits[["assembly", "dp0 [bar]"]], on="assembly").rename(columns={"dp0 [bar]": "dp0"})
     meas = d.repaired == 0
     d["phi"] = (1000 * d.flow / d.rpm).where(meas)
@@ -675,12 +732,12 @@ def main() -> None:
         f"trends over {(hi.start.max() - hi.start.min()).days / 365.25:.1f} years (n ≥ {args.n_min:.0f} rpm): "
         f"φ {_trend(hi, 'phi'):+.2f} %/yr, ψ {_trend(hi, 'psi'):+.2f} %/yr, R {_trend(hi, 'R'):+.2f} %/yr"
     )
-    plot_timeline(d, hi, fits, args.magnet, args.n_min, out)
-    plot_diagnostic(hi[hi.repaired == 0], args.magnet, args.n_min, out)
-    plot_maps(d[d.repaired == 0], args.magnet, out)
+    plot_timeline(d, hi, fits, name, args.n_min, out)
+    plot_diagnostic(hi[hi.repaired == 0], name, args.n_min, out)
+    plot_maps(d[d.repaired == 0], name, out)
     events, spike_start = overview_events(args.db, sorted(exps.file.unique()), sorted(exps.housing.unique()))
-    events.drop(columns="files").to_csv(out / f"{args.magnet}_overview_events.csv", index=False)
-    plot_flow_events(d[d.repaired == 0], events, spike_start, exps.file.nunique(), args.magnet, out)
+    events.drop(columns="files").to_csv(out / f"{name}_overview_events.csv", index=False)
+    plot_flow_events(d[d.repaired == 0], events, spike_start, exps.file.nunique(), name, out)
     print(f"outputs in {out}")
 
 
