@@ -24,7 +24,7 @@ Pipeline, one ``--stages`` entry per step, run in this order:
     ``<wd>/<magnet>-flow_params.json``.
 ``setup``
     Feel++ cfg/json and geometry YAMLs from the magnetdb DuckDB, via
-    ``setup_simulation()`` of ``magnetdb-duckdb-demo/to_duckdb`` (which calls
+    ``magnetdb_duckdb.setup_simulation`` (which calls
     ``python_magnetsetup.setup.setup()``). Writes ``<wd>/setup/``.
 ``venv``
     One-off: an overlay venv on the Python of the Feel++ image, with system
@@ -48,7 +48,8 @@ Pipeline, one ``--stages`` entry per step, run in this order:
     with every ``Tw_*`` input set to T.
 
 Run the host stages (``select``, ``flow``, ``setup``) with a Python that has
-python_magnetrun, python_magnetcooling, python_magnetsetup and duckdb, e.g. the
+python_magnetrun, python_magnetcooling, python_magnetsetup, duckdb and
+magnetdb_duckdb (``magnetdb-duckdb-demo/to_duckdb``), e.g. the
 ``magnetdb-duckdb-demo`` venv. The image stages need ``singularity`` and
 ``uv`` (host binary, reached through the home bind). Keep ``--wd`` short: the
 Feel++ export paths under it must stay below 256 characters. See
@@ -73,7 +74,6 @@ import json
 import re
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -149,13 +149,6 @@ def _in_image(image: Path, cmd: list[str], cwd: Path) -> list[str]:
 # --------------------------------------------------------------------------
 # select: commissioning experiments from DuckDB
 # --------------------------------------------------------------------------
-
-
-def _duckdb_demo_path(duckdb_demo: Path) -> None:
-    """Put ``to_duckdb`` and its ``demos`` folder on ``sys.path``."""
-    for path in (duckdb_demo, duckdb_demo / "demos"):
-        if str(path) not in sys.path:
-            sys.path.insert(0, str(path))
 
 
 def first_assembly(con, magnet: str) -> tuple[str, str]:
@@ -271,8 +264,8 @@ def find_commissioning(
         sessions holding the experiment), ``signature`` and ``plateaux``
         (``[mean current [A], duration [s]]`` per step).
     """
-    from magnet_first_signatures import _compress
-    from populate import _SRV_SUBDIR
+    from magnetdb_duckdb.cli_helpers import compress_regimes
+    from magnetdb_duckdb.populate import _SRV_SUBDIR
     from python_magnetrun.MagnetRun import load_mrun
     from python_magnetrun.signature import Signature
     from python_magnetrun.utils.narwhals_compat import to_pandas
@@ -307,7 +300,7 @@ def find_commissioning(
         )
         if len(steps) < a.min_plateaux:
             continue
-        signature = _compress("".join(sig.regimes))
+        signature = compress_regimes("".join(sig.regimes))
         users = [
             r[0]
             for r in con.execute(
@@ -339,9 +332,8 @@ def stage_select(a: argparse.Namespace) -> None:
     """Write ``<wd>/commissioning_runs.json`` for the magnets of the target."""
     import duckdb
 
-    _duckdb_demo_path(a.duckdb_demo)
     if a.records_base is None:
-        from populate import _RECORDS_BASE
+        from magnetdb_duckdb.populate import _RECORDS_BASE
 
         a.records_base = Path(_RECORDS_BASE)
     con = duckdb.connect(str(a.db), read_only=True)
@@ -554,8 +546,7 @@ def stage_flow(a: argparse.Namespace) -> None:
 
 def stage_setup(a: argparse.Namespace) -> None:
     """Write the Feel++ setup of the target in ``<wd>/setup`` from DuckDB."""
-    _duckdb_demo_path(a.duckdb_demo)
-    from setup_simulation import setup_simulation
+    from magnetdb_duckdb.setup_simulation import setup_simulation
 
     if a.assembly is None:
         import duckdb
@@ -1033,7 +1024,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--records-base",
         type=Path,
         default=None,
-        help="root of the records tree (default: populate._RECORDS_BASE)",
+        help="root of the records tree (default: magnetdb_duckdb.populate._RECORDS_BASE)",
     )
     g.add_argument(
         "--signature-threshold",
@@ -1098,7 +1089,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--duckdb-demo",
         type=Path,
         default=DUCKDB_DEMO,
-        help="magnetdb-duckdb-demo/to_duckdb folder",
+        help="folder searched for the newest DuckDB file (default: magnetdb-duckdb-demo/to_duckdb)",
     )
     g.add_argument("--model", default="thmag_hcurl", help="python_magnetsetup model")
     g.add_argument(

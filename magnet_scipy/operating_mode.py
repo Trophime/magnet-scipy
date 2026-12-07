@@ -1,7 +1,7 @@
 """Operating mode (ECO / NORMAL) of a two-supply housing from its currents.
 
 The rule is ``infer_operating_mode`` of magnetdb-duckdb-demo
-(``to_duckdb/crud.py``), which magnetdb applies to each Overview file to fill
+(``magnetdb_duckdb.crud.overview_infer``), which magnetdb applies to each Overview file to fill
 ``overview_records.mode``: fit IH against IB on the start of the ramp
 (``50 A < IB < 0.25 max(IB)``); a slope in ``[0.66, 1.5]`` is NORMAL, any
 other slope ECO; a record where IH or IB never exceeds 50 A is NORMAL.
@@ -22,7 +22,7 @@ NORMAL_SLOPE = (0.66, 1.5)  # dIH/dIB range classified NORMAL
 def infer_operating_mode(ih: np.ndarray, ib: np.ndarray) -> str:
     """Classify the operating mode from the IH(IB) relation near IB = 0.
 
-    Port of magnetdb-duckdb-demo ``crud.infer_operating_mode`` for two
+    Port of ``magnetdb_duckdb.crud.overview_infer.infer_operating_mode`` for two
     current arrays (both channels present).
 
     Parameters
