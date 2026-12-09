@@ -1,0 +1,16 @@
+<section id="energy-causes" class="alt">
+<div class="head">
+<p class="eyebrow">Energy balance</p>
+<h2>Sensor errors that would close the balance</h2>
+</div>
+<table class="data">
+<tr><th style="width:27%;">Likely error</th><th style="width:37%;">Evidence</th><th style="width:36%;">What remains uncertain</th></tr>
+<tr><td>Flow1 and Flow2 (TR1, TR2) read about 11 % low</td><td>Same k_cal on either branch alone; corrected, k_cal goes from 0.89 to 1.00</td><td>A common error on the temperature span gives the same result</td></tr>
+<tr><td>tsb − teb reads 0.8 K too high</td><td>0.80 K at rest, every year from 2021 to 2026, on both housings</td><td>Which of the two sensors is off</td></tr>
+<tr><td>debitbrut reads about 10 % high</td><td>After the two corrections above, the river side is still 1.12 × the hot side</td><td>Found by elimination; the ratio ranges from 0.96 to 1.16</td></tr>
+</table>
+<div class="callout"><p><b>To settle it:</b> a clamp-on flowmeter on one magnet branch, a calibration of teb and tsb, and the balance of a 2026 run with the SUPERVISION sensors.</p></div>
+<aside>A meter that reads 11 % low means a true flow about 12 % higher than the reading. Ruled out on the magnet side: mixing with the supply return, because Tout is measured before the junction; one faulty flowmeter, because each branch alone gives the same k_cal; the position of the temperature sensors, because ted and tsd agree within 2 % on 2026 runs.
+River side: the 0.8 K offset is worth 1.0 to 1.2 MW. The debitbrut error is what is left once the first two are corrected, so it depends on both. The supply loop flow is assumed, but its error is worth 0.5 MW at most.
+SUPERVISION data exist from June to November 2026 only.</aside>
+</section>

@@ -1,0 +1,26 @@
+<section id="clock-history" class="alt">
+<div class="head">
+<p class="eyebrow">Pigbrother clock</p>
+<h2>Clock history since 2019 and correction</h2>
+</div>
+<div style="display:grid; grid-template-columns:870px 1fr; gap:48px; align-items:start;">
+<img class="fig" src="/_blob/27912f225bf5d6e9665d31b1786867c2" alt="Drift within each pigbrother file from 2019 to 2026 for M9 and M10. It is about 6.12 seconds per hour until mid-2020, then stays at 6.23, except in 2022 when the pupitre reference clock was faulty." style="width:870px; height:580px;">
+<div style="display:flex; flex-direction:column; gap:24px;">
+<table class="data" style="font-size:24px;">
+<tr><th style="width:30%;">Period</th><th style="width:70%;">Also seen</th></tr>
+<tr><td>2020 Q1</td><td>Pigbrother files start 221 s off, on M9 and M10 alike</td></tr>
+<tr><td>2022</td><td>The pupitre clocks ran fast, by up to 17 s per day, and were reset</td></tr>
+<tr><td>Since mid-2026</td><td>The pigbrother start time slides by about −1 s per day, with resets</td></tr>
+</table>
+<div class="callout" style="display:flex; flex-direction:column; gap:12px;">
+<p><b>Correction, file by file</b></p>
+<p class="eqline" style="font-size:24px;">t_true = t_start + t / 1.001732 − a</p>
+<p class="small">t: time since the start of the file. a: start offset, fitted on the current ramps of that file.</p>
+</div>
+</div>
+</div>
+<aside>Each point is one file with at least 10 matched ramps over at least one hour. Before 2025 the reference is the pupitre clock, from 2025 it is Cirrus.
+Until the third quarter of 2020 the drift was slightly smaller, 6.09 to 6.15 s per hour, so 1.0017 applies there instead of 1.001732.
+In 2022 the fault is on the pupitre side: the drift measured within a file drops by exactly the daily walk of the pupitre clock.
+Not checked yet: whether the Default and Spike files share the same time base.</aside>
+</section>

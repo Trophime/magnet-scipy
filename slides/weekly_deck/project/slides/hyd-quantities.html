@@ -1,0 +1,25 @@
+<section id="hyd-quantities">
+<div class="head">
+<p class="eyebrow">Hydraulics · definitions</p>
+<h2>Quantities read on each cooling branch</h2>
+</div>
+<div style="position:relative; width:1664px; height:130px;">
+<div class="node" style="left:0px; top:0px; width:340px; height:130px;"><p class="nt">Exchanger outlet</p><p class="ns">Tin</p></div>
+<div class="node" style="left:441px; top:0px; width:340px; height:130px;"><p class="nt">Branch pump</p><p class="ns">speed n · pressure HP</p></div>
+<div class="node" style="left:882px; top:0px; width:340px; height:130px;"><p class="nt">Magnet</p><p class="ns">flow Q</p></div>
+<div class="node" style="left:1323px; top:0px; width:341px; height:130px;"><p class="nt">TR1 + TR2 merge</p><p class="ns">pressure BP</p></div>
+<x-connector x1="340" y1="65" x2="441" y2="65" style="color:#2a78d6; border-width:4px"></x-connector>
+<x-connector x1="781" y1="65" x2="882" y2="65" style="color:#2a78d6; border-width:4px"></x-connector>
+<x-connector x1="1222" y1="65" x2="1323" y2="65" style="color:#eb6834; border-width:4px"></x-connector>
+</div>
+<div class="defgrid">
+<div class="card"><p class="sym">n [rpm]</p><p class="note">Pump speed, as a set point. The flow follows it after 10–30 s.</p></div>
+<div class="card"><p class="sym">Q [l/s]</p><p class="note">Flow of the branch, from its flowmeter: Flow1 or Flow2.</p></div>
+<div class="card"><p class="sym">ΔP = HP − BP [bar]</p><p class="note">Pressure drop from the pump outlet to the point where the branches merge.</p></div>
+<div class="card"><p class="sym">Steady plateau</p><p class="note">Speed within 10 rpm over 60 s, for at least 20 s. Each plateau gives one median value.</p></div>
+<div class="card"><p class="sym">Assembly</p><p class="note">One mounting of the magnets in a housing. A trend is read within one assembly.</p></div>
+<div class="card"><p class="sym">ΔP₀ [bar]</p><p class="note">Offset of the fit ΔP = ΔP₀ + R·Q², one value per assembly.</p></div>
+</div>
+<aside>These are the inputs of magnet_hydraulics.py. The script finds in MagnetDB every experiment of a magnet, or of a part, and reads the pupitre files. It picks the branch from the magnet type and the housing configuration at the date of the run.
+Flow-probe faults are detected first, for example a flow of zero while the pressure shows that water is flowing. Those plateaus are kept for the pressure indicators and left out of everything that uses the flow.</aside>
+</section>

@@ -1,0 +1,21 @@
+<section id="hyd-indicators" class="alt">
+<div class="head">
+<p class="eyebrow">Hydraulics · definitions</p>
+<h2>Indicators computed by magnet_hydraulics.py</h2>
+</div>
+<table class="data">
+<tr><th style="width:27%;">Indicator</th><th style="width:27%;">Unit</th><th style="width:20%;">Sensors used</th><th style="width:26%;">What it follows</th></tr>
+<tr><td>φ = Q / n</td><td>l/s per 1000 rpm</td><td>Flowmeter</td><td>Flow at a given pump speed</td></tr>
+<tr><td>ψ = (ΔP − ΔP₀) / n²</td><td>bar per (1000 rpm)²</td><td>Pressure taps</td><td>Magnet resistance, without the flowmeter</td></tr>
+<tr><td>R = (ΔP − ΔP₀) / Q²</td><td>bar per (100 l/s)²</td><td>Both</td><td>Hydraulic resistance of the branch</td></tr>
+<tr><td>Residuals</td><td>% of the fitted value</td><td>One or both</td><td>Change of ΔP or Q within an assembly</td></tr>
+</table>
+<div class="cols">
+<div class="card"><h3>Values at 2800 rpm</h3><p class="note">The diagnosis slides show ΔP and Q directly, at 2800 ± 10 rpm, as daily medians. They need no fit, so two assemblies can be compared.</p></div>
+<div class="card"><h3>Absolute values of R</h3><p class="note">If the flowmeters read 11 % low, R is about 1.26 times too high. Trends are not affected.</p></div>
+</div>
+<aside>phi and psi remove the effect of the pump speed, because the flow goes with n and the pressure drop with n squared. They are tracked above 2000 rpm.
+psi uses a fitted offset per assembly. When the assembly changes, the offset changes too, so a step in psi between two assemblies is not proof of a real change. That is why the diagnosis uses the values at 2800 rpm.
+Residuals: the pressure residual compares ΔP with the value expected at the same Q and the same flow in the other branch; two more compare ΔP and Q with the values expected at the same pump speed.
+The factor 1.26 is 1 / 0.89 squared.</aside>
+</section>

@@ -1,0 +1,19 @@
+<section id="clock-drift">
+<div class="head">
+<p class="eyebrow">Pigbrother clock</p>
+<h2>Time drift within a file</h2>
+</div>
+<div style="display:grid; grid-template-columns:960px 1fr; gap:56px; align-items:start;">
+<img class="fig" src="/_blob/bd6aa266ed57b4d5e196f2d56255181b" alt="Pigbrother time minus Cirrus time against the time since the start of the file, for one M9 file and one M10 file. Both follow the same straight line of 6.23 seconds per hour, reaching about 130 seconds after 21 hours." style="width:960px; height:640px;">
+<div style="display:flex; flex-direction:column; gap:28px;">
+<p class="big">+0.173 %</p>
+<ul class="pts">
+<li>Pigbrother time runs fast by 6.23 s per hour. After 10 hours, an event is dated one minute late.</li>
+<li>The drift is the same on M8, M9 and M10, in Overview and Archive files.</li>
+<li>Only the time stamps are wrong, not the recorded values.</li>
+</ul>
+</div>
+</div>
+<aside>Each point is a current ramp: its start in the pigbrother reference signal, compared with the setpoint command logged by Cirrus. The offset at the start of the file is removed. The two files shown are the longest clean ones for M9 and M10. The survey covers 328 Overview files from March 2025 to November 2026. In September 2023, before Cirrus, the dmesg commands give the same drift.
+This explains the offsets of 2 to 43 s found earlier between pupitre and pigbrother: they grow with the time since the file started.</aside>
+</section>

@@ -1,0 +1,29 @@
+<section id="cooling-model" class="alt">
+<div class="head">
+<p class="eyebrow">Hydraulics · cooling model</p>
+<h2>What changed in the cooling model</h2>
+</div>
+<div class="statgrid">
+<div class="card"><h3>Source of the flow</h3>
+<p class="note">Whole-magnet modes (mean, grad): flow from the pump law.</p>
+<p class="note">Per-channel modes (H): flow from ΔP in each channel.</p>
+<p class="note">M9 Bitters at 33 kA: 115 l/s with the pump law, about 120 l/s with ΔP.</p></div>
+<div class="card"><h3>Inner and outer gaps</h3>
+<p class="note">Bitters: the gaps count as full cooling area. The water speed is 13.4 m/s, against 18.5 m/s with the holes alone.</p>
+<p class="note">Insert: in the 0.1 mm gaps the water gets close to boiling, and the runs do not converge in 40 iterations.</p></div>
+<div class="card"><h3>Friction</h3>
+<p class="note">One law and one roughness serve all magnets today. Insert channels are smooth, Bitter holes are rough.</p>
+<p class="note">A setting per magnet is planned, not implemented.</p></div>
+</div>
+<table class="data" style="font-size:24px;">
+<tr><th style="width:62%;">Error corrected this week</th><th style="width:38%;">Effect before the fix</th></tr>
+<tr><td>Montgomery correlation used the hydraulic diameter in cm</td><td>Heat transfer 2.5 times too low</td></tr>
+<tr><td>gradHZ never updated the water temperature or the heat transfer</td><td>Results not usable</td></tr>
+<tr><td>mean mode updated only the first Bitter</td><td>Second Bitter kept its default values</td></tr>
+</table>
+<aside>The flow source follows the original rule again, the one used for the reference results. A version driven by ΔP for every mode exists on a separate branch.
+The pump law is fitted on the flowmeters, so it inherits their error. If they read 11 % low, 115 l/s would be about 129 l/s.
+Gaps: we need the real dimensions, from the drawings. The real Bitter clearances are certainly below 0.25 mm. For the insert, a new water temperature model (epsilon-NTU) stops the runs from crashing, but they were still converging slowly at iteration 40.
+Friction: without a flow measurement per channel, the Bitters will probably support only one effective coefficient.
+Part of these fixes are still local and not pushed.</aside>
+</section>

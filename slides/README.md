@@ -158,3 +158,34 @@ python benchmarks/plot_campaign_cooling.py benchmarks/results/campaign benchmark
 ```
 
 The cold-side check (gain and offset fit, `C4_cold_side_check.csv`) was a one-off script, not kept in the repository.
+
+## Weekly findings deck
+
+Fifteen slides on the findings of 30 November – 4 December 2026, in three parts: energy balance, pigbrother clock and
+hydraulics (definitions used by `examples/magnet_hydraulics.py`, then the diagnosis, then the cooling model). The
+source is in `weekly_deck/project/`, same layout as `deck/project/`.
+
+Images are `/_blob/<id>` assets of the published deck. `weekly_figures.py` writes their sources in
+`benchmarks/results/weekly_deck/`:
+
+| Slide | Asset | Source |
+|---|---|---|
+| `clock-drift` | `bd6aa266ed57b4d5e196f2d56255181b` | `clock_drift.png` |
+| `clock-history` | `27912f225bf5d6e9665d31b1786867c2` | `clock_history.png` |
+| `diag-m9bitters` | `8bbe876d1e7e2bfc09e9a5365532af6a` | `m9bitters.png` |
+| `diag-inserts` | `f5dc5f3926e081aee3b3c91ed404b09b` | `inserts.png` |
+
+```bash
+python slides/weekly_figures.py   # needs only pandas and matplotlib
+```
+
+It reads tables that are not in git, to be produced first:
+
+- `benchmarks/results/clock_alignment/`: `survey.py` and `pupitre_survey.py` (both periods), see
+  `benchmarks/clock_alignment/README.md`;
+- `examples/magnet_hydraulics/<magnet>/<magnet>_indicators.csv`: `examples/magnet_hydraulics.py --magnet <magnet>` for
+  M9Bitters, M23072801 and M25032101.
+
+Other numbers: the energy balance slides reuse those of the energy balance deck above; the table of Bitter sets comes
+from `examples/magnet_hydraulics.py --part M9Be` (`M9Be_fits_per_assembly.csv`); the corrections table from
+`benchmarks/hydraulic_temperature/README.md` and `R_C` in `examples/magnet_hydraulics.py`.

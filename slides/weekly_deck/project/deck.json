@@ -1,0 +1,70 @@
+{
+ "v": 5,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-08T06:07:40Z"
+ },
+ "lists": "css",
+ "format": {
+  "v": 1,
+  "shared": [
+   "project/deck.css"
+  ]
+ },
+ "title": "Weekly findings: energy balance, pigbrother clock, hydraulics",
+ "cover": "cover",
+ "order": [
+  "cover",
+  "summary",
+  "energy-balance",
+  "energy-causes",
+  "clock-drift",
+  "clock-history",
+  "hyd-quantities",
+  "hyd-indicators",
+  "hyd-reading",
+  "hyd-corrections",
+  "diag-m9bitters",
+  "diag-inserts",
+  "diag-bittersets",
+  "cooling-model",
+  "next"
+ ],
+ "sections": {
+  "s0": {
+   "description": "The week in three findings.",
+   "start": "cover"
+  },
+  "s1": {
+   "description": "Energy balance: which sensors explain the gaps on the magnet and river sides.",
+   "start": "energy-balance"
+  },
+  "s2": {
+   "description": "Pigbrother clock: its drift within a file, its history and the correction.",
+   "start": "clock-drift"
+  },
+  "s3": {
+   "description": "Hydraulics: definitions first, then the diagnosis per magnet, then the cooling model.",
+   "start": "hyd-quantities"
+  },
+  "s4": {
+   "description": "What to check next.",
+   "start": "next"
+  }
+ },
+ "faces": {
+  "inter": {
+   "family": "Inter",
+   "href": "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap"
+  },
+  "jetbrains-mono": {
+   "family": "JetBrains Mono",
+   "href": "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap"
+  },
+  "space-grotesk": {
+   "family": "Space Grotesk",
+   "href": "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap"
+  }
+ },
+ "designSystems": []
+}

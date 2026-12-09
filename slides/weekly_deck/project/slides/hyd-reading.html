@@ -1,0 +1,39 @@
+<section id="hyd-reading">
+<div class="head">
+<p class="eyebrow">Hydraulics · definitions</p>
+<h2>How to read a change in the (φ, ψ) plane</h2>
+</div>
+<div style="display:grid; grid-template-columns:780px 1fr; gap:56px; align-items:start;">
+<div style="position:relative; width:780px; height:620px; background:#fdfdfb; border-radius:14px;">
+<svg width="780" height="620" viewBox="0 0 780 620" aria-label="Plane with phi on the horizontal axis and psi on the vertical axis. From the operating point, where the pump curve crosses a constant-R curve, arrow 1 goes up and left along the pump curve, arrow 2 goes down and left along the constant-R curve, arrow 3 is horizontal and arrow 4 is vertical." style="position:absolute; left:0; top:0; width:780px; height:620px;">
+<path d="M40 40 V575 H740" fill="none" stroke="#4a4f57" stroke-width="2"/>
+<path d="M90 170 C200 200 300 245 380 300 S580 450 660 540" fill="none" stroke="#c9c7bf" stroke-width="4"/>
+<path d="M60 560 Q280 560 500 68" fill="none" stroke="#c9c7bf" stroke-width="4" stroke-dasharray="10 8"/>
+<path d="M235 300 H535" stroke="#4a4f57" stroke-width="4"/><path d="M217 300 l22 -11 v22 z M553 300 l-22 -11 v22 z" fill="#4a4f57"/>
+<path d="M380 135 V455" stroke="#4a4f57" stroke-width="4"/><path d="M380 117 l-11 22 h22 z M380 473 l-11 -22 h22 z" fill="#4a4f57"/>
+<path d="M380 300 C340 272.5 295 247.5 252 228" fill="none" stroke="#eb6834" stroke-width="8"/><path d="M228 218 l32 -3 l-13 29 z" fill="#eb6834"/>
+<path d="M380 300 Q320 397.5 266 452" fill="none" stroke="#2a78d6" stroke-width="8"/><path d="M247 471 l9 -32 l22 22 z" fill="#2a78d6"/>
+<circle cx="380" cy="300" r="13" fill="#1b1b19"/>
+</svg>
+<p class="plane-label" style="left:150px; top:145px; width:150px;">1 · magnet</p>
+<p class="plane-label" style="left:115px; top:428px; width:130px;">2 · pump</p>
+<p class="plane-label" style="left:566px; top:283px; width:190px;">3 · flowmeter</p>
+<p class="plane-label" style="left:140px; top:96px; width:226px; text-align:right;">4 · pressure taps</p>
+<p class="plane-note" style="left:600px; top:420px; width:160px;">pump curve</p>
+<p class="plane-note" style="left:516px; top:56px; width:160px;">constant R</p>
+<p class="plane-label" style="left:54px; top:28px; width:60px;">ψ</p>
+<p class="plane-label" style="left:716px; top:530px; width:40px;">φ</p>
+</div>
+<div style="display:flex; flex-direction:column; gap:28px;">
+<table class="data">
+<tr><th style="width:44%;">What changed</th><th style="width:56%;">The point moves</th></tr>
+<tr><td>1 · Magnet more resistive</td><td>Along the pump curve: φ down, ψ up</td></tr>
+<tr><td>2 · Pump worn</td><td>Along constant R: φ and ψ both down</td></tr>
+<tr><td>3 · Flowmeter drift</td><td>Sideways: only φ changes</td></tr>
+<tr><td>4 · Pressure tap drift</td><td>Up or down: only ψ changes</td></tr>
+</table>
+<div class="callout"><p><b>Rule for the diagnosis:</b> flow down and pressure drop up at the same pump speed means that the magnet branch is more resistive.</p></div>
+</div>
+</div>
+<aside>This is the key to the diagnosis slides. The operating point sits where the pump curve crosses the resistance curve of the magnet. Each possible cause moves it in its own direction. The drawing is a sketch, not data. A change of one sensor alone cannot move both quantities, so two sensors that agree are a strong sign of a real change.</aside>
+</section>
