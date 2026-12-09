@@ -47,12 +47,34 @@ pump curve, ψ up and φ down), pumps (along ``ψ = R φ**2``), flowmeter
 flowmeter-free indicator of the magnet resistance; its sensitivity to the
 inlet temperature is printed next to that of ``φ``.
 
+Indicator fix (prompts/magnet_hydraulics_indicator_fix.md), on the plateaus
+at ``n >= --n-min``, per housing:
+
+- flowmeter temperature term: the meters read low as the loop's inlet water
+  warms (``ψ`` does not move, so not the flow). ``log(Q/n)`` is fitted on
+  ``Tin`` within each assembly × day (speed and other-loop terms included),
+  and every flow-based quantity uses ``Q_corr = Q * exp(-β (Tin - 20 °C))``;
+- cross-loop model: ``ΔP = c[assembly] + R[assembly] Q**2 + R_c (Q + Q_other)**2``,
+  with the shared-section coefficient ``R_c`` fixed per housing and loop
+  (:data:`R_C`, fitted housing-wide; ``--r-c`` overrides): within one magnet
+  the other loop's flow barely varies, so ``R_c`` is not identifiable there;
+- flowmeter-free pair: ``ΔP − R_c ((k̄n + Q_other)**2 − (k̄n)**2) = c'[assembly] + a[assembly] n**2 + g n**3``
+  (the loop's own flow enters the small cross term only as the scale ``k̄n``,
+  ``k̄`` the assembly median of ``Q/n``; ``g`` per housing absorbs the
+  departure from ``n**2``) and ``log(Q_corr/n) = log b[assembly] + speed terms``
+  (the speed terms of the within-day flowmeter fit: within a day ``Tin``
+  follows the pump speed, so a plain ``Q = b n`` keeps a Tin-like bias);
+- indicators, % residuals of these fits: ``pressure`` (``ΔP`` at the same
+  ``Q`` and ``Q_other``), ``ΔP(n)`` (no flowmeter) and ``Q(n)`` (flowmeter);
+  trends are reported per assembly, never across reassemblies. No viscosity
+  and no load term (not supported by the data).
+
 Needs ``python_magnetrun`` and ``duckdb`` (e.g. the magnetdb-duckdb-demo
 venv with ``PYTHONPATH=~/github/python_magnetrun``); ``magnet_scipy.flow_probe``
 is imported from this repository::
 
     python examples/magnet_hydraulics.py --magnet M9Bitters
-    python examples/magnet_hydraulics.py --part M9Be --n-min 2000
+    python examples/magnet_hydraulics.py --part M9Be
 """
 
 from __future__ import annotations
@@ -80,6 +102,11 @@ from magnet_scipy.flow_probe import REPAIRED, check_flow_probe  # noqa: E402
 
 RHO = 1000.0  # [kg/m3]
 CP = 4180.0  # [J/kg/K]
+T_REF = 20.0  # [°C] reference inlet temperature of the flowmeter correction
+# shared-section coefficient R_c [bar per (100 l/s)^2] per (housing, magnet type), fitted housing-wide
+# (prompts/magnet_hydraulics_indicator_fix.md): within one magnet the other loop's flow barely varies,
+# so R_c cannot be separated from c and R there
+R_C = {("M9", "insert"): 0.216, ("M9", "bitters"): 0.072, ("M10", "insert"): 0.092, ("M10", "bitters"): 0.023}
 LOCAL_TZ = ZoneInfo("Europe/Paris")
 DEFAULT_DB = Path.home() / "github/magnetdb-duckdb-demo/to_duckdb/magnetdb-2026-11-16-m8hybrid.duckdb"
 INK, MUTED, GRID, BLUE, BLUE_DARK, ORANGE = "#1f1f1f", "#6b6b6b", "#e6e6e6", "#257de0", "#0e3d7e", "#f47230"
@@ -230,6 +257,29 @@ def side_channels(housing: str, when: datetime, magnet_type: str) -> dict[str, s
     }
 
 
+def other_channels(housing: str, when: datetime, magnet_type: str) -> dict[str, str] | None:
+    """Return the pupitre channels of the other cooling loop, None if the housing has none.
+
+    Parameters
+    ----------
+    housing : str
+        Housing name, e.g. ``"M9"``.
+    when : datetime
+        Run start, timezone aware.
+    magnet_type : str
+        Type of the analysed magnet, ``"insert"`` or ``"bitters"``.
+
+    Returns
+    -------
+    dict or None
+        Same keys as :func:`side_channels`, for the other magnet type.
+    """
+    try:
+        return side_channels(housing, when, "bitters" if magnet_type == "insert" else "insert")
+    except StopIteration:
+        return None
+
+
 def _column(df, name: str, n: int) -> np.ndarray:
     """Return a column as float array, NaN if missing."""
     return df[name].to_numpy().astype(float) if name in df.columns else np.full(n, np.nan)
@@ -241,20 +291,23 @@ def extract_plateaus(job: tuple) -> tuple[list[dict], str | None]:
     Parameters
     ----------
     job : tuple
-        ``(path, start, channels, window, tol, min_len)``: file path, local
-        start time, channel map from :func:`side_channels`, window [s],
-        tolerance [rpm], minimum length [s].
+        ``(path, start, channels, other, window, tol, min_len)``: file path,
+        local start time, channel maps of the magnet's loop and of the other
+        loop (:func:`side_channels`, :func:`other_channels`, may be None),
+        window [s], tolerance [rpm], minimum length [s].
 
     Returns
     -------
     list of dict
         One dict per plateau: medians, with ``flow`` the probe-checked flow
         (faults filled), ``flow_raw`` the recorded one, ``repaired`` the
-        fraction of filled samples and ``repair_kind`` their main flag.
+        fraction of filled samples and ``repair_kind`` their main flag;
+        ``bp`` [bar], and the other loop's ``rpm_other`` [rpm] and
+        ``flow_other`` [l/s] (probe-checked, faults filled).
     str or None
         Error message when the file cannot be read.
     """
-    path, start, ch, window, tol, min_len = job
+    path, start, ch, other, window, tol, min_len = job
     warnings.filterwarnings("ignore")
     logging.disable(logging.CRITICAL)
     from python_magnetrun.MagnetRun import load_mrun
@@ -275,6 +328,11 @@ def extract_plateaus(job: tuple) -> tuple[list[dict], str | None]:
     used = probe.flow_filled.to_numpy(dtype=float)
     flag = probe.flag.to_numpy()
     repaired = np.isin(flag, REPAIRED)
+    rpm_o = flow_o = np.full(n, np.nan)
+    if other is not None:
+        rpm_o, flow_o, hp_o = (_column(df, k, n) for k in (other["rpm"], other["flow"], other["hp"]))
+        if np.isfinite(flow_o).any():
+            flow_o = check_flow_probe(t, flow_o, rpm_o, hp_o, bp)[0].flow_filled.to_numpy(dtype=float)
     s = pd.Series(rpm)
     spread = s.rolling(window).max() - s.rolling(window).min()
     steady = np.flatnonzero((spread <= tol).to_numpy() & (rpm > 0) & (used > 1.0))
@@ -295,6 +353,9 @@ def extract_plateaus(job: tuple) -> tuple[list[dict], str | None]:
                 "repaired": float(repaired[seg].mean()),
                 "repair_kind": kinds.index[0] if len(kinds) else "",
                 "dp": np.nanmedian(hp[seg] - bp[seg]),
+                "bp": np.nanmedian(bp[seg]),
+                "rpm_other": np.nanmedian(rpm_o[seg]) if np.isfinite(rpm_o[seg]).any() else np.nan,
+                "flow_other": np.nanmedian(flow_o[seg]) if np.isfinite(flow_o[seg]).any() else np.nan,
                 "current": np.nanmedian(cur[seg]),
                 "power": np.nanmedian(volt[seg] * cur[seg]),
                 "tin": np.nanmedian(tin[seg]),
@@ -324,9 +385,9 @@ def load_plateaus(exps: pd.DataFrame, datadir: Path, args: argparse.Namespace, c
     """
     if cache.exists() and not args.refresh:
         d = pd.read_csv(cache, parse_dates=["start", "commissioned"])
-        if "repaired" in d.columns:
+        if "flow_other" in d.columns:
             return d
-        print(f"{cache.name} predates the flow-probe check: re-extracting")
+        print(f"{cache.name} predates the other-loop columns: re-extracting")
     jobs, missing = [], []
     for e in exps.itertuples():
         path = datadir / e.housing / e.file
@@ -334,8 +395,9 @@ def load_plateaus(exps: pd.DataFrame, datadir: Path, args: argparse.Namespace, c
             missing.append(str(path))
             continue
         start = datetime.strptime(e.file[:-4], "%Y.%m.%d - %H:%M:%S")
-        ch = side_channels(e.housing, start.replace(tzinfo=LOCAL_TZ), e.type)
-        jobs.append((path, start, ch, args.window, args.tol, args.min_len))
+        when = start.replace(tzinfo=LOCAL_TZ)
+        ch = side_channels(e.housing, when, e.type)
+        jobs.append((path, start, ch, other_channels(e.housing, when, e.type), args.window, args.tol, args.min_len))
     rows, errors = [], []
     with Pool(args.jobs) as pool:
         for r, err in pool.imap_unordered(extract_plateaus, jobs, chunksize=4):
@@ -413,11 +475,183 @@ def temperature_sensitivity(hi: pd.DataFrame) -> dict[str, float]:
     return out
 
 
-def _trend(hi: pd.DataFrame, col: str) -> float:
-    """Return the linear trend of *col* over time [%/year of its median], NaN rows skipped."""
-    hi = hi.dropna(subset=[col])
-    years = (hi.start - hi.start.min()).dt.total_seconds() / (365.25 * 86400)
-    return 100 * np.polyfit(years, hi[col], 1)[0] / hi[col].median() if len(hi) > 10 else np.nan
+INDICATORS = {
+    "res_pressure": "pressure residual: ΔP at the same Q and Q_other [%]",
+    "res_dp_n": "ΔP(n) residual, no flowmeter [%]",
+    "res_q_n": "Q(n) residual, flowmeter [%]",
+}
+
+
+def _speed_terms(s: pd.DataFrame) -> np.ndarray:
+    """Return the speed regressors: cubic in log(n / 2500 rpm) and (n_other / n)**2."""
+    lr = np.log(s.rpm.to_numpy() / 2500)
+    return np.column_stack([lr, lr**2, lr**3, (s.rpm_other.clip(lower=0).to_numpy() / s.rpm.to_numpy()) ** 2])
+
+
+def flowmeter_beta(s: pd.DataFrame) -> tuple[float, float, int, np.ndarray | None]:
+    """Fit the flowmeter temperature coefficient from the variation within a day.
+
+    ``log(Q/n) = α[assembly × day] + speed terms + β Tin``, solved by
+    demeaning within each assembly × day (only groups with >= 2 plateaus).
+
+    Parameters
+    ----------
+    s : :class:`~pandas.DataFrame`
+        Plateaus of one housing with a measured flow: ``flow`` [l/s],
+        ``rpm``, ``rpm_other`` [rpm], ``tin`` [°C], ``assembly``, ``start``.
+
+    Returns
+    -------
+    float
+        β [1/K]; 0 when fewer than 10 groups or no Tin variation within them.
+    float
+        Standard error of β [1/K], NaN when not determined.
+    int
+        Number of assembly × day groups used.
+    :class:`~numpy.ndarray` or None
+        Coefficients of the speed terms (:func:`_speed_terms`) fitted with β,
+        None when β is not determined.
+    """
+    s = s.dropna(subset=["tin", "rpm_other"])
+    g = (s.assembly.astype(str) + s.start.dt.strftime("%Y%m%d")).to_numpy()
+    keep = pd.Series(g).map(pd.Series(g).value_counts()).to_numpy() >= 2
+    s, g = s[keep], g[keep]
+    n_groups = len(set(g))
+    if n_groups < 10:
+        return 0.0, np.nan, n_groups, None
+    X = np.column_stack([_speed_terms(s), s.tin.to_numpy()])
+    y = np.log(s.flow / s.rpm).to_numpy()
+    Xd = X - pd.DataFrame(X).groupby(g).transform("mean").to_numpy()
+    yd = y - pd.Series(y).groupby(g).transform("mean").to_numpy()
+    if np.std(Xd[:, -1]) < 0.05:
+        return 0.0, np.nan, n_groups, None
+    b, *_ = np.linalg.lstsq(Xd, yd, rcond=None)
+    r = yd - Xd @ b
+    cov = (r @ r / (len(yd) - n_groups - X.shape[1])) * np.linalg.pinv(Xd.T @ Xd)
+    return float(b[-1]), float(np.sqrt(cov[-1, -1])), n_groups, b[:-1]
+
+
+def _lstsq(X: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Least squares: coefficients, their standard errors and the fitted values."""
+    b, *_ = np.linalg.lstsq(X, y, rcond=None)
+    r = y - X @ b
+    cov = (r @ r / max(len(y) - np.linalg.matrix_rank(X), 1)) * np.linalg.pinv(X.T @ X)
+    return b, np.sqrt(np.diag(cov)), X @ b
+
+
+def fit_indicator_models(
+    hi: pd.DataFrame, r_c: dict[str, float], q_speed: dict[str, np.ndarray | None]
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Fit the cross-loop and flowmeter-free models per housing and return the residual indicators.
+
+    Per housing (one loop), with the shared-section coefficient ``R_c`` given:
+
+    - pressure: ``ΔP − R_c (Q + Q_other)**2 = c[a] + R[a] Q**2`` on the
+      plateaus with a measured flow;
+    - flowmeter-free: ``ΔP − R_c ((k̄n + Q_other)**2 − (k̄n)**2) = c'[a] + a[a] n**2 + g n**3``
+      on all plateaus (``k̄`` the assembly median of ``Q/n``, a scale only;
+      ``g`` shared by the housing's assemblies: ``ΔP`` is not exactly
+      quadratic in ``n``), and ``log(Q/n) = log b[a] + speed terms`` on those
+      with a measured flow, the speed terms (:func:`_speed_terms`) taken from
+      the within-day flowmeter fit when available, so that the residual is
+      free of the within-day Tin dependence.
+
+    Parameters
+    ----------
+    hi : :class:`~pandas.DataFrame`
+        Plateaus at ``n >= --n-min``: ``dp`` [bar], ``flow`` (corrected) and
+        ``flow_other`` [l/s], ``rpm`` [rpm], ``repaired``, ``housing``,
+        ``assembly``.
+    r_c : dict
+        Housing → ``R_c`` [bar per (100 l/s)^2].
+    q_speed : dict
+        Housing → speed-term coefficients from :func:`flowmeter_beta`, or
+        None to fit them here (at assembly level).
+
+    Returns
+    -------
+    :class:`~pandas.DataFrame`
+        *hi* with ``res_pressure``, ``res_dp_n``, ``res_q_n`` [%]
+        (100 × (measured / fitted − 1); NaN where not defined).
+    :class:`~pandas.DataFrame`
+        Per housing: ``R_c`` used, shape coefficient ``g``, plateau counts.
+    :class:`~pandas.DataFrame`
+        Per assembly: ``c (cross)``, ``R (cross)`` (pressure model), ``c'``,
+        ``a``, ``b``.
+    """
+    hi = hi.copy()
+    for col in INDICATORS:
+        hi[col] = np.nan
+    houses, assemblies = [], []
+    for h, s in hi.groupby("housing"):
+        s = s[s.flow_other.notna()]
+        if s.empty:
+            continue
+        rc = r_c.get(h, 0.0)
+        A = pd.get_dummies(s.assembly, dtype=float)
+        D, k = A.to_numpy(), A.shape[1]
+        q, qo, n = s.flow.to_numpy(), s.flow_other.clip(lower=0).to_numpy(), s.rpm.to_numpy()
+        dp = s.dp.to_numpy()
+        m = (s.repaired == 0).to_numpy()
+        houses.append({"housing": h, "R_c [bar/(100 l/s)^2]": rc, "n_plateaus": len(s), "n_measured_flow": int(m.sum())})
+        coef = {a: {"housing": h, "assembly": a} for a in A.columns}
+        if m.sum() > 2 * k:
+            y = dp - rc * ((q + qo) / 100) ** 2
+            b, _, fitted = _lstsq(np.column_stack([D, D * ((q / 100) ** 2)[:, None]])[m], y[m])
+            pred = fitted + (rc * ((q + qo) / 100) ** 2)[m]
+            hi.loc[s.index[m], "res_pressure"] = 100 * (dp[m] / pred - 1)
+            for i, a in enumerate(A.columns):
+                if D[m, i].sum() > 0:
+                    coef[a] |= {"c (cross) [bar]": b[i], "R (cross) [bar/(100 l/s)^2]": b[k + i]}
+        kbar = pd.Series(q / n).where(m).groupby(s.assembly.to_numpy()).transform("median").fillna(np.nanmedian(q / n)).to_numpy()
+        cross = rc * (((kbar * n + qo) / 100) ** 2 - ((kbar * n) / 100) ** 2)
+        b, _, fitted = _lstsq(np.column_stack([D, D * ((n / 1000) ** 2)[:, None], (n / 1000) ** 3]), dp - cross)
+        hi.loc[s.index, "res_dp_n"] = 100 * (dp / (fitted + cross) - 1)
+        houses[-1]["g [bar/(1000 rpm)^3]"] = b[-1]
+        for i, a in enumerate(A.columns):
+            coef[a] |= {"c' [bar]": b[i], "a [bar/(1000 rpm)^2]": b[k + i]}
+        mq = m & s.rpm_other.notna().to_numpy()
+        if mq.any():
+            sq = s[mq]
+            y = np.log(sq.flow / sq.rpm).to_numpy()
+            if q_speed.get(h) is not None:  # speed shape from the within-day flowmeter fit
+                y = y - _speed_terms(sq) @ q_speed[h]
+                X = D[mq]
+            else:
+                X = np.column_stack([D[mq], _speed_terms(sq)])
+            b, *_ = np.linalg.lstsq(X, y, rcond=None)
+            hi.loc[sq.index, "res_q_n"] = 100 * (np.exp(y - X @ b) - 1)
+            for i, a in enumerate(A.columns):
+                if D[mq, i].sum() > 0:
+                    coef[a]["b [l/s/1000rpm]"] = 1000 * np.exp(b[i])  # Q/n at 2500 rpm, other loop stopped
+        assemblies += list(coef.values())
+    return hi, pd.DataFrame(houses), pd.DataFrame(assemblies)
+
+
+def assembly_trends(hi: pd.DataFrame) -> pd.DataFrame:
+    """Return the linear trend of each indicator within each assembly [% per year].
+
+    Parameters
+    ----------
+    hi : :class:`~pandas.DataFrame`
+        Output of :func:`fit_indicator_models`.
+
+    Returns
+    -------
+    :class:`~pandas.DataFrame`
+        Per housing and assembly: ``trend <indicator> [%/yr]``; NaN with
+        fewer than 10 values or a span under 30 days.
+    """
+    rows = []
+    for (h, a), s in hi.groupby(["housing", "assembly"], sort=False):
+        row = {"housing": h, "assembly": a}
+        for col in INDICATORS:
+            v = s.dropna(subset=[col])
+            span = (v.start.max() - v.start.min()).days if len(v) else 0
+            years = (v.start - v.start.min()).dt.total_seconds() / (365.25 * 86400)
+            row[f"trend {col} [%/yr]"] = np.polyfit(years, v[col], 1)[0] if len(v) >= 10 and span >= 30 else np.nan
+        rows.append(row)
+    return pd.DataFrame(rows)
 
 
 def _assembly_bands(ax, d: pd.DataFrame) -> None:
@@ -432,7 +666,7 @@ def plot_timeline(d: pd.DataFrame, hi: pd.DataFrame, fits: pd.DataFrame, magnet:
     """Plot φ, ψ, R and Tin over time."""
     fig, axes = plt.subplots(4, 1, figsize=(13, 11), sharex=True, layout="constrained")
     panels = (
-        ("phi", "φ = Q/n\n[l/s per 1000 rpm]", "flowmeter + pumps"),
+        ("phi", "φ = Q/n\n[l/s per 1000 rpm]", f"flowmeter + pumps (Q corrected to Tin = {T_REF:.0f} °C)"),
         ("psi", "ψ = (ΔP−ΔP₀)/n²\n[bar per (1000 rpm)²]", "pressure taps + pumps, no flowmeter: magnet resistance indicator"),
         ("R", "R = (ΔP−ΔP₀)/Q²\n[bar per (100 l/s)²]", "flowmeter + pressure taps"),
         ("tin", "Tin [°C]", "inlet water temperature"),
@@ -460,6 +694,54 @@ def plot_timeline(d: pd.DataFrame, hi: pd.DataFrame, fits: pd.DataFrame, magnet:
     axes[-1].xaxis.set_major_formatter(mdates.ConciseDateFormatter(locator))
     fig.suptitle(f"{magnet}: hydraulic history (shaded: assemblies, labels: other magnets; line: 30-day rolling median)", color=INK)
     fig.savefig(out / f"{magnet}_timeline.png", dpi=150)
+
+
+def plot_indicators(d: pd.DataFrame, hi: pd.DataFrame, magnet: str, n_min: float, out: Path) -> None:
+    """Plot the residual indicators and Tin over time, with a 30-day rolling median per assembly.
+
+    Parameters
+    ----------
+    d : :class:`~pandas.DataFrame`
+        All plateaus (for the assembly bands).
+    hi : :class:`~pandas.DataFrame`
+        Output of :func:`fit_indicator_models`.
+    magnet : str
+        Magnet or part name, for the title and file name.
+    n_min : float
+        Speed threshold [rpm], for the titles.
+    out : :class:`~pathlib.Path`
+        Output directory.
+    """
+    panels = [(col, lab) for col, lab in INDICATORS.items()] + [("tin", "Tin [°C]")]
+    fig, axes = plt.subplots(len(panels), 1, figsize=(13, 11), sharex=True, layout="constrained")
+    for ax, (col, ylab) in zip(axes, panels):
+        _assembly_bands(ax, d)
+        v = hi.dropna(subset=[col])
+        if v.empty:
+            ax.set(ylabel=ylab)
+            continue
+        ax.scatter(v.start, v[col], s=4, lw=0, alpha=0.35, color=BLUE)
+        rep = v[v.repaired > 0]
+        if col == "res_dp_n" and len(rep):
+            ax.scatter(rep.start, rep[col], s=8, lw=0, alpha=0.8, color=ORANGE, label=f"flow repaired ({len(rep)} plateaus)")
+            ax.legend(frameon=False, fontsize=8, loc="upper left")
+        for _, s in v.groupby("assembly", sort=False):  # rolling median within each assembly, not across reassemblies
+            med = s.set_index("start")[col].sort_index().rolling("30D", min_periods=10).median()
+            ax.plot(med.index, med.values, color=BLUE_DARK, lw=1.5)
+        lo_q, hi_q = v[col].quantile([0.005, 0.995])
+        pad = 0.1 * (hi_q - lo_q)
+        ax.set(ylabel=ylab, ylim=(lo_q - pad, hi_q + pad))
+        if col in INDICATORS:
+            ax.axhline(0, color=MUTED, lw=0.8)
+    axes[0].set_title(
+        f"residuals of the per-assembly fits, n ≥ {n_min:.0f} rpm (flow corrected to Tin = {T_REF:.0f} °C)",
+        color=INK, fontsize=9, loc="left",
+    )
+    locator = mdates.AutoDateLocator()
+    axes[-1].xaxis.set_major_locator(locator)
+    axes[-1].xaxis.set_major_formatter(mdates.ConciseDateFormatter(locator))
+    fig.suptitle(f"{magnet}: hydraulic indicators (shaded: assemblies; line: 30-day rolling median per assembly)", color=INK)
+    fig.savefig(out / f"{magnet}_indicators.png", dpi=150)
 
 
 def plot_diagnostic(hi: pd.DataFrame, magnet: str, n_min: float, out: Path) -> None:
@@ -670,7 +952,8 @@ def main() -> None:
     ap.add_argument("--window", type=int, default=60, help="steady window [s]")
     ap.add_argument("--tol", type=float, default=10.0, help="pump speed tolerance over the window [rpm]")
     ap.add_argument("--min-len", type=int, default=20, help="minimum plateau length [s]")
-    ap.add_argument("--n-min", type=float, default=2600.0, help="pump speed above which indicators are tracked [rpm]")
+    ap.add_argument("--n-min", type=float, default=2000.0, help="pump speed above which indicators are fitted and tracked [rpm]")
+    ap.add_argument("--r-c", type=float, help="shared-section coefficient R_c [bar per (100 l/s)^2] for every housing (default: R_C table)")
     ap.add_argument("--k-tol", type=float, default=0.2, help="exclude plateaus with Q/n off the assembly median by more than this fraction")
     ap.add_argument("--jobs", type=int, default=20, help="parallel workers")
     ap.add_argument("--refresh", action="store_true", help="re-extract plateaus even if cached")
@@ -712,11 +995,23 @@ def main() -> None:
         days = d[off].start.dt.date.value_counts().sort_index()
         print(f"{off.sum()} plateaus with Q/n off the assembly median by > {100 * args.k_tol:.0f} % (undetected flow sensor faults) excluded, on {len(days)} days:")
         print("   " + ", ".join(f"{t} ({c})" for t, c in days.items()))
-    d = d[~off]
+    d = d[~off].copy()
     meas = d.repaired == 0  # flow measured on the whole plateau
 
+    # flowmeter temperature term, per housing, from the variation within a day
+    d["flow_meas"] = d.flow
+    d["beta"] = 0.0
+    model_h, q_speed = [], {}
+    for h, s in d[meas & (d.rpm >= args.n_min)].groupby("housing"):
+        beta, err, groups, q_speed[h] = flowmeter_beta(s)
+        d.loc[d.housing == h, "beta"] = beta
+        model_h.append({"housing": h, "beta [%/K]": 100 * beta, "beta err [%/K]": 100 * err, "beta groups": groups})
+    d["flow"] = d.flow_meas * np.exp(-d.beta * (d.tin - T_REF)).where(d.tin.notna(), 1.0)
+    for r in model_h:
+        print(f"{r['housing']}: flowmeter {r['beta [%/K]']:+.3f} ± {r['beta err [%/K]']:.3f} %/K of Tin "
+              f"({r['beta groups']} assembly × day groups); flows corrected to Tin = {T_REF:.0f} °C")
+
     fits = fit_models(d[meas])
-    fits.round(4).to_csv(out / f"{name}_fits_per_assembly.csv", index=False)
     d = d.merge(fits[["assembly", "dp0 [bar]"]], on="assembly").rename(columns={"dp0 [bar]": "dp0"})
     meas = d.repaired == 0
     d["phi"] = (1000 * d.flow / d.rpm).where(meas)
@@ -724,15 +1019,30 @@ def main() -> None:
     d["R"] = (1e4 * (d.dp - d.dp0) / d.flow**2).where(meas)
     hi = d[d.rpm >= args.n_min].copy()
 
-    pd.set_option("display.width", 200)
+    mtype = exps.type.iloc[0]
+    r_c = {h: args.r_c if args.r_c is not None else R_C.get((h, mtype), 0.0) for h in hi.housing.unique()}
+    for h in sorted(r_c):
+        if args.r_c is None and (h, mtype) not in R_C:
+            print(f"warning: no R_c for {h} {mtype} loop, cross-loop term set to 0 (use --r-c)")
+    hi, houses, asm = fit_indicator_models(hi, r_c, q_speed)
+    model_h = pd.DataFrame(model_h).merge(houses, on="housing", how="outer") if len(houses) else pd.DataFrame(model_h)
+    model_h.round(5).to_csv(out / f"{name}_model_per_housing.csv", index=False)
+    if len(asm):
+        fits = fits.merge(asm, on=["housing", "assembly"], how="left")
+    fits = fits.merge(assembly_trends(hi), on=["housing", "assembly"], how="left")
+    fits.round(4).to_csv(out / f"{name}_fits_per_assembly.csv", index=False)
+    cols = ["file", "start", "t0", "housing", "assembly", "partners", "rpm", "rpm_other", "flow_meas", "flow", "flow_other",
+            "dp", "tin", "repaired"] + list(INDICATORS)
+    hi[cols].round(4).to_csv(out / f"{name}_indicators.csv", index=False)
+
+    pd.set_option("display.width", 220)
     print(fits.drop(columns=["first", "last"]).round(3).to_string(index=False))
+    print(model_h.round(4).to_string(index=False))
     sens = temperature_sensitivity(hi[hi.repaired == 0])
-    print(f"inlet temperature sensitivity (n ≥ {args.n_min:.0f} rpm): φ {sens['phi']:+.2f} %/K, ψ {sens['psi']:+.2f} %/K")
-    print(
-        f"trends over {(hi.start.max() - hi.start.min()).days / 365.25:.1f} years (n ≥ {args.n_min:.0f} rpm): "
-        f"φ {_trend(hi, 'phi'):+.2f} %/yr, ψ {_trend(hi, 'psi'):+.2f} %/yr, R {_trend(hi, 'R'):+.2f} %/yr"
-    )
+    print(f"inlet temperature sensitivity after the flowmeter correction (n ≥ {args.n_min:.0f} rpm, assembly level): "
+          f"φ {sens['phi']:+.2f} %/K, ψ {sens['psi']:+.2f} %/K")
     plot_timeline(d, hi, fits, name, args.n_min, out)
+    plot_indicators(d, hi, name, args.n_min, out)
     plot_diagnostic(hi[hi.repaired == 0], name, args.n_min, out)
     plot_maps(d[d.repaired == 0], name, out)
     events, spike_start = overview_events(args.db, sorted(exps.file.unique()), sorted(exps.housing.unique()))

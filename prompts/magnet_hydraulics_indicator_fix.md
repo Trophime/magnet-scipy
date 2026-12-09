@@ -1,6 +1,7 @@
 # magnet_hydraulics.py: speed- and cross-loop-independent resistance indicator
 
-Status: proposed 2026-12-03, not implemented.
+Status: proposed 2026-12-03, implemented 2026-12-04 (see "Implementation"
+at the end for the departures from the proposal).
 Script: [examples/magnet_hydraulics.py](../examples/magnet_hydraulics.py).
 
 ## Problem
@@ -168,24 +169,31 @@ plateaus, 13 assemblies;
 ### Flowmeters: one term per loop, on the loop's inlet temperature
 
 Within a day, at fixed pump speed
-(`benchmarks/hydraulic_temperature/flowmeter_tin.py`):
+(`benchmarks/hydraulic_temperature/flowmeter_tin.py`), plateaus with any
+flow-probe repair (`check_flow_probe`: dropout, stuck, probe) or `Q/n` more
+than 20 % off the assembly median dropped (same rule as
+`magnet_hydraulics.py`):
 
-| loop | `Q/n` vs `Tin` | `ψ` vs `Tin` | plateaus |
+| loop | `Q/n` vs `Tin` | `ψ` vs `Tin` | plateaus (dropped) |
 |---|---|---|---|
-| M9 insert (`FlowH`, `TinH`) | −0.16 ± 0.005 %/K | 0.000 ± 0.007 | 7 812 |
-| M10 insert (`FlowH`, `TinH`) | −0.16 ± 0.026 %/K | 0.000 ± 0.012 | 7 037 |
-| M9 Bitters (`FlowB`, `TinB`) | −0.15 ± 0.005 %/K | +0.03 ± 0.01 | 4 327 |
-| M10 Bitters (`FlowB`, `TinB`) | +0.08 ± 0.02 %/K | +0.17 ± 0.04 | 4 808 |
+| M9 insert (`FlowH`, `TinH`) | −0.16 ± 0.005 %/K | −0.004 ± 0.007 | 7 758 (54) |
+| M10 insert (`FlowH`, `TinH`) | −0.22 ± 0.009 %/K | +0.004 ± 0.013 | 6 774 (263) |
+| M9 Bitters (`FlowB`, `TinB`) | −0.15 ± 0.005 %/K | +0.03 ± 0.01 | 4 326 (1) |
+| M10 Bitters (`FlowB`, `TinB`) | −0.06 ± 0.007 %/K | −0.003 ± 0.015 | 4 744 (64) |
 
 - The flow reading drops with the inlet water temperature while `ψ` stays
   flat: if the true flow dropped at fixed speed, the operating point would
   move along the pump curve and `ψ` would rise. So it is the meter reading,
-  not the flow. With `Tin` in the fit, `teb` adds nothing (−0.02 %/K).
+  not the flow. With `Tin` in the fit, `teb` adds nothing on M9
+  (−0.02 %/K); on the M10 insert meter it stays significant (`Tin` −0.29,
+  `teb` +0.24 %/K), unexplained.
 - `teb` only looked right before because it follows `Tin` across seasons;
   within a day `teb` hardly changes while `Tin` follows the load.
-- M10 Bitters: not usable. `extract.py` does not run
-  `check_flow_probe`, and M10 Flow2 has had zero dropouts since 2019 (meter
-  replaced April 2018). Rerun with the flow-probe repair before quoting it.
+- The four meters differ (−0.06 … −0.22 %/K): fit `β` per flowmeter.
+- The flow-probe exclusion matters on M10: without it the M10 Bitters gave
+  +0.08 ± 0.02 %/K with `ψ` +0.17 ± 0.04 (64 faulty plateaus dominated; M10
+  Flow2 has had zero dropouts since 2019, meter replaced April 2018), and
+  the M10 insert −0.16 ± 0.026 %/K.
 - Across days and months the M10 coefficients swing by up to ±1 %/K (season,
   meter changes and faults mixed in): estimate `β` from within-day variation
   only.
@@ -231,7 +239,7 @@ problem: check whether `k_cal` varies with season.
   plausible, and whether it is part of the ~11 % low reading.
 - What changes from one day to the next and moves both the exchanger
   approach and the Bitter `ΔP` (M9_A200220_00, M9_A220118_00)?
-- M10 Bitter flowmeter temperature term: rerun with `check_flow_probe`.
+- Why does `teb` stay significant within a day on the M10 insert meter only?
 
 ## Verification
 
@@ -241,3 +249,55 @@ problem: check whether `k_cal` varies with season.
 - M9Bitters: the 2020–21 rise (+8 % in ψ at 2780–2800 rpm) is preserved.
 - Flowmeter-based residuals no longer correlate, within a day, with the
   loop's `Tin` (`TinH` for `FlowH`, `TinB` for `FlowB`).
+
+## Implementation (2026-12-04)
+
+In `examples/magnet_hydraulics.py`, on the plateaus at `n ≥ --n-min`
+(default now 2000 rpm), per housing:
+
+- extraction also records `bp`, the other loop's `rpm_other` and
+  `flow_other` (probe-checked and filled: not this loop's meter);
+- flowmeter term: `β` from `log(Q/n) = α[assembly × day] + cubic(log n) +
+  κ (n_other/n)² + β Tin`; every flow-based quantity (`φ`, `R`, fits) uses
+  `Q_corr = Q exp(−β (Tin − 20 °C))`;
+- indicators (% residuals, `<name>_indicators.csv` / `.png`, trends per
+  assembly in `<name>_fits_per_assembly.csv`, `β`, `R_c`, `g` in
+  `<name>_model_per_housing.csv`): `res_pressure` (cross-loop model),
+  `res_dp_n` (no flowmeter) and `res_q_n` (flowmeter).
+
+Departures from the proposal, forced by the data:
+
+- **`R_c` is not fitted per magnet.** Within one magnet the other loop's flow
+  barely varies (newBi10: insert flow 122 ± 5 l/s), so `R_c` is not
+  identifiable from `c` and `R` (free fit: −0.14 ± 0.06). It is fixed per
+  housing and loop to the housing-wide values above (M9 0.216 / 0.072, M10
+  0.092 / 0.023; `--r-c` overrides, other housings 0 with a warning).
+- **Flowmeter-free `ΔP`:** `ΔP − R_c ((k̄n + Q_other)² − (k̄n)²) = c'[a] +
+  a[a] n² + g n³`, with the physical cross term (the loop's own flow only as
+  the scale `k̄n`) instead of a free `s n_other²`, and a shape term `g`
+  shared by the housing's assemblies (`ΔP` is not exactly `∝ n²`; without it
+  newBi10 July vs September was 0.83 %, with it 0.44 %).
+- **Flowmeter `Q(n)`:** `log(Q_corr/n) = log b[a] + speed terms`, with the
+  speed terms of the within-day `β` fit instead of `Q = b n`. Within a day
+  `Tin` follows the pump speed (correlation 0.85 on M9Bitters), so `Q = b n`
+  kept a Tin-like bias of −0.13 … −0.31 %/K.
+
+Verification results:
+
+- newBi10 July (2780 rpm) vs September (2070–2370 rpm): `res_pressure`
+  0.25 %, `res_dp_n` 0.44 %, `res_q_n` 0.30 % (old `ψ`: 2 %).
+- M9Bitters M9_A200220_00 by quarter, 2020 Q1 → 2021 Q4: `res_pressure`
+  −5.5 → +3.6 %, `res_dp_n` −3.7 → +2.0 %, `res_q_n` +1.3 → −0.8 %: the
+  rise is preserved, with the along-the-pump-curve signature.
+- M10Bitters: with `c` and `R` per assembly the Bitters-only assemblies are
+  no longer an offset in the indicators; their `R` stays 0.5–2 above the
+  neighbouring assemblies with an insert (the Bitter path itself, see
+  above). `R (cross)` is meaningless for assemblies with few
+  measured-flow plateaus (M10_A180524_00 −1.0, M10_A190215_00 7.9).
+- `res_q_n` vs `Tin` within a day: 0.000 for every magnet (by construction
+  with the within-day speed terms); rms 0.27–1.85 %.
+- Flowmeter `β` per magnet (M9 Bitter meter): M9Be −0.159, M9Bitters −0.164,
+  newBi08 −0.115, newBi09 −0.237, newBi10 −0.153 %/K; insert meter in M9:
+  −0.10 … −0.21 %/K depending on the period; M10 Bitters −0.065, M10 insert
+  −0.162. The spread across periods of the same meter exceeds the stated
+  errors: `β` may change with the meter or its electronics.

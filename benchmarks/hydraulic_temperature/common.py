@@ -66,6 +66,39 @@ def loop_plateaus(d: pd.DataFrame, loop: str, min_per_assembly: int = 30) -> pd.
     return d
 
 
+def clean_flow(d: pd.DataFrame, k_tol: float = 0.2) -> tuple[pd.DataFrame, dict]:
+    """Drop the plateaus whose loop flow is not a trusted meter reading.
+
+    Same rule as ``examples/magnet_hydraulics.py``: plateaus with any sample
+    flagged as repaired by :func:`~magnet_scipy.flow_probe.check_flow_probe`,
+    then plateaus whose ``Q/n`` is off the assembly median by more than
+    *k_tol* (undetected flow sensor faults).
+
+    Parameters
+    ----------
+    d : :class:`~pandas.DataFrame`
+        Plateaus from :func:`loop_plateaus`, with ``Flow<loop>_repaired``.
+    k_tol : float
+        Allowed relative deviation of ``Q/n`` from the assembly median.
+
+    Returns
+    -------
+    :class:`~pandas.DataFrame`
+        Kept plateaus (attributes preserved).
+    dict
+        Counts: ``repaired`` and ``off_median`` plateaus dropped.
+    """
+    loop = d.attrs["loop"]
+    rep = d[f"Flow{loop}_repaired"] > 0
+    k = d[f"Flow{loop}"] / d[f"Rpm{loop}"]
+    med = k[~rep].groupby(d.assembly[~rep]).median().reindex(d.assembly).to_numpy()
+    off = ~rep & ((k / med - 1).abs() > k_tol)
+    kept = d[~rep & ~off].copy()
+    kept = kept[kept.assembly.map(kept.assembly.value_counts()) >= 30].copy()
+    kept.attrs = d.attrs
+    return kept, {"repaired": int(rep.sum()), "off_median": int(off.sum())}
+
+
 def responses(d: pd.DataFrame) -> dict[str, pd.Series]:
     """Return the two responses of a loop: ``psi`` = log(HP - BP) and ``Q/n`` = log(Flow / Rpm)."""
     loop = d.attrs["loop"]
