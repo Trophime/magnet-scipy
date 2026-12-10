@@ -1,11 +1,14 @@
 """Energy balance of one magnet run from pupitre and pigbrother records.
 
 Power data come from pigbrother (Overview 1 Hz or Archive 120 Hz ``.tdms``),
-cooling data from the pupitre (``.txt``). Both are put on a common 1 s UTC
-grid; the time offset between the two records is estimated by matching the
-pupitre ``Pmagnet`` with the pigbrother magnet power. On run 2024.07.15 it is
-+1 s against the Archive but +24 s against the Overview, so the offset comes
-from the Overview time stamps, not from the pupitre clock.
+cooling data from the pupitre (``.txt``). Both are put on the pupitre 1 s UTC
+grid. Pigbrother time stamps are the file start plus the sample count times
+the nominal step, and they drift from the wall clock: on run 2024.07.15
+(Overview and Archive alike) the lag behind the pupitre grows from 0-1 s at
+the 09:17 ramp-up to 50 s at the 17:12 ramp-down (1.8e-3 s/s). Offset and
+drift are fitted from the local lag between the pupitre ``Pmagnet`` and the
+pigbrother magnet power in 20 min windows around power changes; pigbrother is
+then moved onto the pupitre clock, which SUPERVISION shares.
 
 Terms, per steady plateau and integrated over the run:
 
@@ -29,19 +32,26 @@ Terms, per steady plateau and integrated over the run:
   which includes the magnet pumps (same pump-speed steps):
   ``P_alim = Ptot - P_magnets - P_busbars - P_pumps``
   (``--no-ptot-includes-pumps`` drops the pump term). ``Ptot`` is only
-  computed while the supplies run (0 at rest, whatever the pump speed).
+  computed while the supplies run (0 at rest, whatever the pump speed) and
+  is sample-and-hold (new value every ~5 s, interpolated between updates);
+  ``P_alim`` is NaN while ``Ptot`` is 0 or where it would be negative
+  (``Ptot`` reads below the magnet power under ~2 MW at power-on).
 
 Temperatures:
 
 - ``Tout`` estimate: ``Tin + (P_magnets + P_hyd) / (rho*cp*(Flow1 + Flow2))``
   with ``Tin = (Tin1 + Tin2) / 2`` (both sensors see the same exchanger
   outlet water; their ~0.5 K difference is a sensor offset, so they are not
-  flow-weighted), optionally delayed and low-pass filtered;
-- ``TAlimout`` estimate: ``Tin + P_converters / (rho*cp*Flow_conv)`` with
-  the bridge losses only (it stays far below the measurement: the circuit
-  also takes the transformer losses); the flow that closes the balance with
-  the measured ``P_alim``, ``P_alim / (rho*cp*(TAlimout - Tin))``, is also
-  reported.
+  flow-weighted), optionally delayed and low-pass filtered (``--delay``,
+  ``--tau``; ``--fit-tout`` fits them with a common flowmeter gain ``k``
+  applied to both magnet flows, and uses them);
+- ``TAlimout`` estimate: ``dT0 + Tin + P_alim / (rho*cp*Flow_conv)`` with
+  the transformer + converter losses ``P_alim`` (0 while ``Ptot`` is 0),
+  optionally delayed and low-pass filtered (``--talim-offset``,
+  ``--talim-delay``, ``--talim-tau``); ``--fit-talim`` (when the pupitre
+  records ``TAlimout``) fits them with ``Flow_conv`` on powered periods and
+  uses them. The flow that closes the balance with the measured ``P_alim``,
+  ``P_alim / (rho*cp*(TAlimout - Tin))``, is also reported.
 
 ``Flow_conv`` is the total flow of the power-supply cooling circuits (own
 pumps PA1-PA3, two parallel circuits A1/A2 and A3/A4, no flowmeter): drawn
@@ -62,6 +72,20 @@ Heat exchanger:
   ``debitbrut`` [m3/h] from the pupitre, ``teb``/``tsb`` from SUPERVISION
   when given (finer resolution), from the pupitre otherwise.
 
+The figure (``--plot``) compares both sides with the heat put into the
+water, ``P_magnet + P_hyd + P_alim`` (``P_alim`` taken as 0 while ``Ptot``
+is 0); with ``--raw`` it shows the recorded signals only.
+
+Flowmeters: ``--flow-gain`` divides a measured flow by its meter gain
+``k = Q_meter / Q_true``, per magnet loop (``H`` insert, ``B`` Bitters, mapped
+to ``Flow1``/``Flow2`` with the housing configuration) and for the heat
+exchanger cold side (``HX``: ``debitbrut``), e.g.
+``--flow-gain H=0.903 B=0.876``. Every term using that flow follows.
+``--hx-temp-offset`` subtracts sensor offsets from ``teb``/``tsb`` (pupitre
+and SUPERVISION). ``--fit-hx`` fits the ``debitbrut`` gain and the
+``tsb - teb`` offset (put on ``tsb``: only the difference is identifiable)
+so that the cold side takes ``P_magnet + P_hyd + P_alim``, and uses them.
+
 SUPERVISION ``bdd.csv`` timestamps are naive UTC: magnetdb-duckdb-demo's
 ``build_from_scratch.sh`` exports it with ``mysql_connect.py --utc`` (checked
 on M9 runs 2026.10.02 and 2026.10.28: ``teb``/``tsb`` agree with the pupitre
@@ -72,11 +96,11 @@ time and give a 1-2 h shift.
 Example
 -------
 ::
-
-    python examples/energy_balance.py \\
+python examples/energy_balance.py \\
         "~/LNCMIG-Data/records/srv-data-install/M9/2024.07.15 - 09:07:12.txt" \\
         ~/LNCMIG-Data/records/pbsurv/M9/Overview/M9_Overview_240715-0907.tdms \\
         --delay 22 --tau 19 --csv balance.csv --plot balance.png
+    
 
     python examples/energy_balance.py \\
         "~/LNCMIG-Data/records/srv-data-install/M9/2026.10.02 - 09:10:07.txt" \\
@@ -92,6 +116,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from nptdms import TdmsFile
+from scipy.signal import lfilter
 
 SITE_TZ = "Europe/Paris"  # pupitre timestamps are local time; pigbrother is UTC
 RHO_CP = 4.17e6  # [J/(m3 K)] water at ~20 C (flowmeters are on the cold side)
@@ -109,6 +134,15 @@ HOUSING_BASE = {
     "M9": {"GR1": "IH", "GR2": "IB"},
     "M10": {"GR1": "IB", "GR2": "IH"},
 }
+# Magnet loop (H insert, B Bitters) measured by Flow1, same fallback role
+HOUSING_FLOW1 = {"M5": "B", "M7": "H", "M8": "B", "M9": "H", "M10": "B"}
+FLOW_GAIN_KEYS = ("H", "B", "HX")  # HX: heat exchanger cold side (debitbrut)
+HX_TEMP_KEYS = ("teb", "tsb")  # river water at the heat exchanger inlet / outlet
+CLOCK_WINDOW_S = 1200  # window of one local pupitre/pigbrother lag [s]
+CLOCK_MIN_SWING_MW = 1.0  # power change a window needs to fix the lag [MW]
+CLOCK_MIN_SPAN_S = 3600  # time span of the windows needed to fit a drift [s]
+FIT_MAX_DELAY_S = 120  # Tout/TAlimout fits: delay search range [s]
+FIT_MAX_TAU_S = 300  # Tout/TAlimout fits: time constant search range [s]
 
 
 def _group_channels(gr: str, tap: str | None = None) -> list[tuple[str, str]]:
@@ -272,6 +306,152 @@ def housing_wiring(housing: str, when: pd.Timestamp) -> tuple[dict[str, str], st
     return wiring, source
 
 
+def flow_probes(housing: str, when: pd.Timestamp) -> dict[str, str]:
+    """Return the pupitre flow column of each magnet loop.
+
+    Uses ``python_magnetrun``'s housing configuration (version in force at
+    *when*) when installed, else :data:`HOUSING_FLOW1`.
+
+    Parameters
+    ----------
+    housing : str
+        Housing name, e.g. ``"M9"``.
+    when : :class:`~pandas.Timestamp`
+        Naive UTC start of the run.
+
+    Returns
+    -------
+    dict
+        ``{"H": "Flow1", "B": "Flow2"}`` on M9, the reverse on M8/M10.
+    """
+    first = HOUSING_FLOW1[housing]
+    try:
+        from python_magnetrun.housing_config import get_housing_config
+    except ImportError:
+        pass
+    else:
+        cfg = get_housing_config(housing).at(when.tz_localize("UTC").to_pydatetime())
+        first = cfg.get_pupitre_rename_map().get("Flow1", f"Flow{first}")[-1]
+    second = "B" if first == "H" else "H"
+    return {first: "Flow1", second: "Flow2"}
+
+
+def parse_flow_gain(text: str) -> tuple[str, float]:
+    """Parse one ``KEY=K`` flowmeter gain of the command line.
+
+    Parameters
+    ----------
+    text : str
+        ``H=0.903``, ``B=0.876`` or ``HX=1.09`` (key case ignored).
+
+    Returns
+    -------
+    tuple
+        Key in :data:`FLOW_GAIN_KEYS` and gain ``k = Q_meter / Q_true`` [-].
+
+    Raises
+    ------
+    argparse.ArgumentTypeError
+        If the key is unknown or the gain is not a positive number.
+    """
+    key, _, value = text.partition("=")
+    key = key.strip().upper()
+    try:
+        gain = float(value)
+    except ValueError:
+        gain = 0.0
+    if key not in FLOW_GAIN_KEYS or not gain > 0:
+        raise argparse.ArgumentTypeError(
+            f"expected KEY=K with KEY in {', '.join(FLOW_GAIN_KEYS)} and K > 0, "
+            f"got {text!r}"
+        )
+    return key, gain
+
+
+def correct_flows(
+    df: pd.DataFrame, gains: dict[str, float], probes: dict[str, str]
+) -> pd.DataFrame:
+    """Divide measured flows by their meter gain.
+
+    Parameters
+    ----------
+    df : :class:`~pandas.DataFrame`
+        Pupitre columns, with ``Flow1``, ``Flow2`` [l/s] and ``debitbrut``
+        [m3/h].
+    gains : dict
+        Meter gain ``k = Q_meter / Q_true`` [-] per key of
+        :data:`FLOW_GAIN_KEYS`; a missing key leaves its flow as measured.
+    probes : dict
+        Flow column of each magnet loop, from :func:`flow_probes`.
+
+    Returns
+    -------
+    :class:`~pandas.DataFrame`
+        Copy of *df* with corrected flows.
+    """
+    out = df.copy()
+    for key, gain in gains.items():
+        col = "debitbrut" if key == "HX" else probes[key]
+        out[col] = out[col] / gain
+    return out
+
+
+def parse_temp_offset(text: str) -> tuple[str, float]:
+    """Parse one ``KEY=DT`` heat exchanger cold-side sensor offset.
+
+    Parameters
+    ----------
+    text : str
+        ``tsb=0.8`` or ``teb=-0.1`` (key case ignored).
+
+    Returns
+    -------
+    tuple
+        Key in :data:`HX_TEMP_KEYS` and offset ``T_sensor - T_true`` [K].
+
+    Raises
+    ------
+    argparse.ArgumentTypeError
+        If the key is unknown or the offset is not a number.
+    """
+    key, _, value = text.partition("=")
+    key = key.strip().lower()
+    try:
+        offset = float(value)
+    except ValueError:
+        key = ""
+    if key not in HX_TEMP_KEYS:
+        raise argparse.ArgumentTypeError(
+            f"expected KEY=DT with KEY in {', '.join(HX_TEMP_KEYS)}, got {text!r}"
+        )
+    return key, offset
+
+
+def correct_temperatures(df: pd.DataFrame, offsets: dict[str, float]) -> pd.DataFrame:
+    """Subtract sensor offsets from the river water temperatures.
+
+    Parameters
+    ----------
+    df : :class:`~pandas.DataFrame`
+        Pupitre ``teb``, ``tsb`` [°C] and, with ``--bdd``, SUPERVISION
+        ``bdd_teb``, ``bdd_tsb`` [°C].
+    offsets : dict
+        Offset ``T_sensor - T_true`` [K] per key of :data:`HX_TEMP_KEYS`,
+        applied to the pupitre and SUPERVISION columns alike.
+
+    Returns
+    -------
+    :class:`~pandas.DataFrame`
+        Copy of *df* with corrected temperatures.
+    """
+    out = df.copy()
+    for key, offset in offsets.items():
+        for col in (key, f"bdd_{key}"):
+            if col in out:
+                out[col] = out[col] - offset
+    return out
+
+
 def estimate_lag(p_ref: pd.Series, p_pupitre: pd.Series, max_lag: int = 120) -> int:
     """Return the shift to add to pupitre times to match pigbrother.
 
@@ -298,6 +478,85 @@ def estimate_lag(p_ref: pd.Series, p_pupitre: pd.Series, max_lag: int = 120) -> 
         if len(d) >= 60:
             best = min(best, (float(np.mean(d**2)), lag))
     return best[1]
+
+
+def estimate_clock(
+    p_ref: pd.Series, p_pupitre: pd.Series, max_lag: int = 120
+) -> tuple[float, float]:
+    """Fit the pigbrother clock against the pupitre clock.
+
+    The lag of :func:`estimate_lag` is taken in windows of
+    :data:`CLOCK_WINDOW_S` where the power changes, then fitted as
+    ``lag = offset + drift * (t - t0)``, ``t`` pupitre time and ``t0`` its
+    first sample. With windows spanning less than :data:`CLOCK_MIN_SPAN_S`,
+    the drift is 0 and the offset the lag over the whole run.
+
+    Parameters
+    ----------
+    p_ref : :class:`~pandas.Series`
+        Pigbrother magnet power [MW] on a 1 s UTC grid.
+    p_pupitre : :class:`~pandas.Series`
+        Pupitre ``Pmagnet`` [MW] on a 1 s UTC grid.
+    max_lag : int, optional
+        Search range of each lag [s], both directions.
+
+    Returns
+    -------
+    float
+        Offset [s]: pigbrother time minus pupitre time at ``t0``.
+    float
+        Drift [s/s] of the pigbrother time against the pupitre time.
+    """
+    t0 = p_pupitre.index[0]
+    margin = pd.Timedelta(seconds=max_lag + 60)
+    points = []
+    for start in pd.date_range(p_ref.index[0], p_ref.index[-1], freq="600s"):
+        ref = p_ref.loc[start : start + pd.Timedelta(seconds=CLOCK_WINDOW_S)]
+        if len(ref) < CLOCK_WINDOW_S // 2 or np.ptp(ref) < CLOCK_MIN_SWING_MW:
+            continue
+        pup = p_pupitre.loc[ref.index[0] - margin : ref.index[-1] + margin]
+        lag = estimate_lag(ref, pup, max_lag)
+        centre = (
+            ref.index[0] + (ref.index[-1] - ref.index[0]) / 2 - t0
+        ).total_seconds()
+        points.append((centre - lag, lag))
+    t = np.array([p[0] for p in points])
+    if len(points) < 2 or np.ptp(t) < CLOCK_MIN_SPAN_S:
+        return float(estimate_lag(p_ref, p_pupitre, max_lag)), 0.0
+    drift, offset = np.polyfit(t, [p[1] for p in points], 1)
+    return float(offset), float(drift)
+
+
+def to_pupitre_clock(
+    df: pd.DataFrame, offset: float, drift: float, t0: pd.Timestamp
+) -> pd.DataFrame:
+    """Move pigbrother samples onto the pupitre 1 s grid.
+
+    Parameters
+    ----------
+    df : :class:`~pandas.DataFrame`
+        Pigbrother channels on their own 1 s UTC grid.
+    offset, drift : float
+        Clock fit of :func:`estimate_clock` [s], [s/s].
+    t0 : :class:`~pandas.Timestamp`
+        Pupitre time the fit refers to (first pupitre sample).
+
+    Returns
+    -------
+    :class:`~pandas.DataFrame`
+        Same channels, linearly interpolated on whole pupitre seconds; NaN
+        runs longer than 2 samples are not filled.
+    """
+    s = (df.index - t0).total_seconds().to_numpy()
+    moved = df.set_axis(t0 + pd.to_timedelta((s - offset) / (1.0 + drift), unit="s"))
+    grid = pd.date_range(
+        moved.index[0].ceil("1s"), moved.index[-1].floor("1s"), freq="1s", name="utc"
+    )
+    return (
+        moved.reindex(moved.index.union(grid))
+        .interpolate(method="time", limit=2, limit_area="inside")
+        .reindex(grid)
+    )
 
 
 def low_pass(x: pd.Series, delay: float, tau: float) -> pd.Series:
@@ -331,6 +590,233 @@ def low_pass(x: pd.Series, delay: float, tau: float) -> pd.Series:
     return pd.Series(y, index=x.index)
 
 
+def _shift_filter(x: np.ndarray, delay: int, tau: float) -> np.ndarray:
+    """Delay by whole samples (holding the first value), then first-order low-pass."""
+    x = np.asarray(x, dtype=float)
+    if delay:
+        x = np.concatenate([np.full(delay, x[0]), x[:-delay]])
+    if tau <= 0:
+        return x
+    a = 1.0 - np.exp(-1.0 / tau)
+    return lfilter([a], [1.0, a - 1.0], x, zi=[(1.0 - a) * x[0]])[0]
+
+
+def _filled(s: pd.Series) -> np.ndarray:
+    """Series with NaN gaps held at the neighbouring value, as an array."""
+    return s.ffill().bfill().to_numpy(dtype=float)
+
+
+def _alim_heat(p_alim: pd.Series, ptot: pd.Series) -> pd.Series:
+    """``P_alim`` as heat into the water: 0 while ``Ptot`` is 0, gaps interpolated."""
+    return p_alim.where(ptot > 0, 0.0).interpolate(method="time")
+
+
+def fit_lag_filter(
+    y: np.ndarray,
+    fixed: np.ndarray,
+    linear: list[np.ndarray],
+    valid: np.ndarray,
+    offset: bool = False,
+    max_delay: int = FIT_MAX_DELAY_S,
+    max_tau: int = FIT_MAX_TAU_S,
+) -> dict:
+    """Fit ``y = D_L F_tau[fixed + sum_j theta_j * linear_j] (+ c)``.
+
+    ``D_L`` is a delay of ``L`` samples and ``F_tau`` a first-order low-pass
+    of time constant ``tau`` samples, as :func:`low_pass` on a 1 s grid.
+    ``L`` and ``tau`` are scanned on whole seconds (coarse grid, then refined
+    around its best point); for each pair the model is linear in ``theta``
+    (and ``c``), solved by least squares. The first
+    *max_delay* samples are left out of the fit.
+
+    Parameters
+    ----------
+    y : :class:`~numpy.ndarray`
+        Measured signal on a 1 s grid.
+    fixed : :class:`~numpy.ndarray`
+        Model input with a fixed coefficient of 1, no NaN.
+    linear : list of :class:`~numpy.ndarray`
+        Model inputs with a fitted coefficient each, no NaN.
+    valid : :class:`~numpy.ndarray`
+        Boolean mask of the samples entering the fit.
+    offset : bool, optional
+        Also fit a constant ``c`` added after the filter.
+    max_delay, max_tau : int, optional
+        Search ranges of ``L`` and ``tau`` [s], from 0.
+
+    Returns
+    -------
+    dict
+        ``delay`` [s], ``tau`` [s], ``theta`` (:class:`~numpy.ndarray`),
+        ``offset`` (``c``, 0 if not fitted), ``rmse`` on the fitted samples
+        and ``model`` (:class:`~numpy.ndarray`, whole grid).
+    """
+    n = len(y)
+    w = (np.asarray(valid, dtype=bool) & np.isfinite(y))[max_delay:].astype(float)
+    yw = np.where(w > 0, np.asarray(y, dtype=float)[max_delay:], 0.0)
+    ones = [np.ones(n - max_delay)] if offset else []
+
+    def scan(taus: range, delays: range) -> tuple:
+        """Best ``(sse, delay, tau, theta)`` over a grid."""
+        best = (np.inf, 0, 0, None)
+        for tau in taus:
+            ff = _shift_filter(fixed, 0, tau)
+            fl = [_shift_filter(x, 0, tau) for x in linear]
+            for delay in delays:
+                sl = slice(max_delay - delay, n - delay)
+                r = yw - ff[sl]
+                x = np.stack([v[sl] for v in fl] + ones)
+                xw = x * w
+                b = xw @ r
+                theta = np.linalg.lstsq(xw @ x.T, b, rcond=None)[0]
+                sse = w @ (r * r) - theta @ b
+                if sse < best[0]:
+                    best = (sse, delay, tau, theta)
+        return best
+
+    # coarse grid (5 s on tau, 2 s on the delay), then every second around it
+    _, d0, t0, _ = scan(range(0, max_tau + 1, 5), range(0, max_delay + 1, 2))
+    sse, delay, tau, theta = scan(
+        range(max(t0 - 5, 0), min(t0 + 5, max_tau) + 1),
+        range(max(d0 - 2, 0), min(d0 + 2, max_delay) + 1),
+    )
+    c = theta[-1] if offset else 0.0
+    drive = fixed + sum(t * x for t, x in zip(theta, linear))
+    return {
+        "delay": delay,
+        "tau": float(tau),
+        "theta": theta[: len(linear)],
+        "offset": float(c),
+        "rmse": float(np.sqrt(max(sse, 0.0) / w.sum())),
+        "model": _shift_filter(drive, delay, tau) + c,
+    }
+
+
+def fit_tout(bal: pd.DataFrame, flow: pd.Series) -> dict:
+    """Fit the common flowmeter gain, delay and time constant of ``Tout``.
+
+    Model: ``Tout = D_L F_tau[Tin + (k * P_magnet + P_hyd) / (rho*cp*flow)]``,
+    the ``Tout_est`` of :func:`energy_balance` with both magnet flows (and so
+    ``P_hyd``) divided by ``k``: rerunning with ``--flow-gain H=k B=k
+    --delay L --tau tau`` gives the fitted curve.
+
+    Parameters
+    ----------
+    bal : :class:`~pandas.DataFrame`
+        Output of :func:`energy_balance` (``Tin``, ``Tout``, ``Tout_est``
+        [°C], ``P_magnet``, ``P_hyd`` [MW]).
+    flow : :class:`~pandas.Series`
+        ``Flow1 + Flow2`` used for *bal* [l/s]; samples below 10 l/s (pumps
+        off) are left out.
+
+    Returns
+    -------
+    dict
+        ``k`` [-] (relative to *flow*), ``delay`` [s], ``tau`` [s], ``rmse``
+        and ``rmse_given`` (``Tout_est`` of *bal*) [K] on the fitted samples.
+    """
+    q = RHO_CP * flow.where(flow > 10) / 1e3  # [W/K]
+    a = bal.P_magnet * 1e6 / q
+    b = bal.Tin + bal.P_hyd * 1e6 / q
+    valid = (a.notna() & b.notna() & bal.Tout.notna()).to_numpy()
+    fit = fit_lag_filter(bal.Tout.to_numpy(), _filled(b), [_filled(a)], valid)
+    used = valid.copy()
+    used[:FIT_MAX_DELAY_S] = False
+    given = (bal.Tout - bal.Tout_est)[used]
+    return {
+        "k": float(fit["theta"][0]),
+        "delay": fit["delay"],
+        "tau": fit["tau"],
+        "rmse": fit["rmse"],
+        "rmse_given": float(np.sqrt(np.nanmean(given**2))),
+    }
+
+
+def fit_talim(bal: pd.DataFrame) -> dict | None:
+    """Fit the power-supply cooling flow and dynamics of ``TAlimout``.
+
+    Model: ``TAlimout = dT0 + D_L F_tau[Tin + P_alim / (rho*cp*F_conv)]``,
+    the ``TAlim_est`` of :func:`energy_balance`, fitted where ``P_alim`` is
+    computed (supplies on); ``P_alim`` is taken as 0 while ``Ptot`` is 0 and
+    interpolated across the power-on gaps to drive the filter.
+
+    Parameters
+    ----------
+    bal : :class:`~pandas.DataFrame`
+        Output of :func:`energy_balance` (``Tin``, ``TAlimout`` [°C],
+        ``P_alim``, ``Ptot_pupitre`` [MW]).
+
+    Returns
+    -------
+    dict or None
+        ``conv_flow`` (``F_conv``) [l/s], ``dT0`` [K], ``delay`` [s], ``tau``
+        [s] and ``rmse`` [K]; None without ``TAlimout`` or ``P_alim`` data.
+    """
+    if "TAlimout" not in bal or bal.TAlimout.isna().all() or bal.P_alim.isna().all():
+        return None
+    heat = _alim_heat(bal.P_alim, bal.Ptot_pupitre)
+    valid = (bal.P_alim.notna() & bal.TAlimout.notna() & bal.Tin.notna()).to_numpy()
+    fit = fit_lag_filter(
+        bal.TAlimout.to_numpy(),
+        _filled(bal.Tin),
+        [_filled(heat * 1e6 / RHO_CP)],
+        valid,
+        offset=True,
+    )
+    return {
+        "conv_flow": 1e3 / float(fit["theta"][0]),
+        "dT0": fit["offset"],
+        "delay": fit["delay"],
+        "tau": fit["tau"],
+        "rmse": fit["rmse"],
+    }
+
+
+def fit_hx(bal: pd.DataFrame, debitbrut: pd.Series) -> dict | None:
+    """Fit the ``debitbrut`` meter gain and the ``tsb - teb`` sensor offset.
+
+    The heat exchanger cold side has to take the heat put into the primary
+    water, ``P_ref = P_magnet + P_hyd + P_alim`` (``P_alim`` 0 while ``Ptot``
+    is 0, interpolated across the power-on gaps), which uses no flowmeter.
+    Model: ``tsb - teb = dT0 + D_L F_tau[k * P_ref / (rho*cp*debitbrut)]``,
+    fitted on every sample with ``debitbrut`` above 100 m3/h (rest periods
+    fix ``dT0``).
+
+    Parameters
+    ----------
+    bal : :class:`~pandas.DataFrame`
+        Output of :func:`energy_balance` (``P_magnet``, ``P_hyd``,
+        ``P_alim``, ``Ptot_pupitre``, ``Q_hx_cold`` [MW]).
+    debitbrut : :class:`~pandas.Series`
+        River water flow used for *bal* [m3/h].
+
+    Returns
+    -------
+    dict or None
+        ``k`` (``debitbrut`` gain ``Q_meter / Q_true``, relative to
+        *debitbrut*) [-], ``dT0`` (``tsb - teb`` offset) [K], ``delay`` [s],
+        ``tau`` [s], ``rmse`` [K]; None without cold-side data.
+    """
+    deb = debitbrut.where(debitbrut > 100) / 3600  # [m3/s]
+    dt = bal.Q_hx_cold * 1e6 / (RHO_CP * deb)  # tsb - teb as used [K]
+    p_ref = bal.P_magnet + bal.P_hyd + _alim_heat(bal.P_alim, bal.Ptot_pupitre)
+    x = p_ref * 1e6 / (RHO_CP * deb)
+    computed = bal.P_alim.notna() | (bal.Ptot_pupitre <= 0)  # not a power-on gap
+    valid = (dt.notna() & x.notna() & computed).to_numpy()
+    if valid.sum() < 2 * FIT_MAX_DELAY_S:
+        return None
+    fit = fit_lag_filter(
+        dt.to_numpy(), np.zeros(len(dt)), [_filled(x)], valid, offset=True
+    )
+    return {
+        "k": float(fit["theta"][0]),
+        "dT0": fit["offset"],
+        "delay": fit["delay"],
+        "tau": fit["tau"],
+        "rmse": fit["rmse"],
+    }
+
+
 def energy_balance(
     df: pd.DataFrame,
     wiring: dict[str, str],
@@ -342,6 +828,8 @@ def energy_balance(
     tau: float,
     talim_tau: float,
     ptot_pumps: bool = True,
+    talim_delay: float = 0.0,
+    talim_offset: float = 0.0,
 ) -> pd.DataFrame:
     """Compute power terms and temperature estimates on the merged 1 s grid.
 
@@ -369,13 +857,18 @@ def energy_balance(
     ptot_pumps : bool, optional
         Whether the pupitre ``Ptot`` includes the magnet pumps (default:
         True); if so, ``P_pump_el`` is subtracted from it to get ``P_alim``.
+    talim_delay : float, optional
+        Transport delay of the ``TAlimout`` estimate [s] (default: 0).
+    talim_offset : float, optional
+        Constant added to the ``TAlimout`` estimate [K] (default: 0).
 
     Returns
     -------
     :class:`~pandas.DataFrame`
         Powers [MW] (``P_magnet``, ``P_busbar``, ``P_conv``, ``P_hyd``,
         ``P_pump_el``, per group where relevant), the power-supply losses
-        from ``Ptot`` ``P_alim``, ``Pmagnet_pupitre`` and
+        from the interpolated ``Ptot`` ``P_alim`` (NaN while ``Ptot`` is 0 or
+        where it would be negative), ``Pmagnet_pupitre`` and
         ``Ptot_pupitre`` [MW], temperatures [°C] (``Tin``, ``Tout``,
         ``Tout_est``, ``TAlimout``, ``TAlim_est``), calorimetric ratio
         ``k_cal`` [-], the power-supply cooling flow closing the ``TAlimout``
@@ -406,9 +899,17 @@ def energy_balance(
         (df.HP1 - df.BP) * df.Flow1 + (df.HP2 - df.BP) * df.Flow2
     ) * 1e-4  # bar*l/s -> MW
     out["P_pump_el"] = pump_coef * ((df.Rpm1 / 1e3) ** 3 + (df.Rpm2 / 1e3) ** 3)
-    out["P_alim"] = (
-        df.Ptot - out.P_magnet - out.P_busbar - (out.P_pump_el if ptot_pumps else 0.0)
+    # Ptot is sample-and-hold (a new value every ~5 s): interpolate between
+    # updates so it does not trail the 1 s loads on ramps
+    ptot = (
+        df.Ptot.where(df.Ptot.diff() != 0)
+        .interpolate(method="time", limit_area="inside")
+        .fillna(df.Ptot)
     )
+    p_alim = ptot - out.P_magnet - out.P_busbar - (out.P_pump_el if ptot_pumps else 0.0)
+    # not computed while the supplies are off (Ptot 0) or where Ptot reads
+    # below the loads it includes (below ~2 MW at power-on)
+    out["P_alim"] = p_alim.where((df.Ptot > 0) & (p_alim >= 0))
 
     flow = (df.Flow1 + df.Flow2) / 1e3  # [m3/s]
     tin = (df.Tin1 + df.Tin2) / 2
@@ -417,8 +918,14 @@ def energy_balance(
     out["Tout_est"] = low_pass(tin + heat * 1e6 / (RHO_CP * flow), delay, tau)
     out["k_cal"] = RHO_CP * flow * (df.Tout - tin) / (heat * 1e6)
     out["F_alim_implied"] = 1e3 * out.P_alim * 1e6 / (RHO_CP * (df.TAlimout - tin))
+    # power-supply circuit: transformer + converter losses (P_alim, 0 at rest)
+    alim_rise = (
+        _alim_heat(out.P_alim, df.Ptot) * 1e6 / (RHO_CP * conv_flow / 1e3)
+        if conv_flow
+        else np.nan
+    )
     out["TAlim_est"] = (
-        low_pass(tin + out.P_conv * 1e6 / (RHO_CP * conv_flow / 1e3), 0, talim_tau)
+        talim_offset + low_pass(tin + alim_rise, talim_delay, talim_tau)
         if conv_flow
         else np.nan
     )
@@ -546,23 +1053,81 @@ def plot(bal: pd.DataFrame, path: Path, title: str) -> None:
     ax[1].set_ylabel("[°C]")
     ax[2].plot(t, bal.TAlimout, label="TAlimout measured")
     if bal.TAlim_est.notna().any():
-        ax[2].plot(t, bal.TAlim_est, label="TAlimout estimated")
+        ax[2].plot(t, bal.TAlim_est, label="TAlimout estimated (P_alim)")
     ax[2].plot(t, bal.Tin, label="Tin = (Tin1 + Tin2)/2")
     ax[2].set_ylabel("[°C]")
-    for col, label in (
-        ("Q_hx_hot", "HX hot side (pupitre Tout/Tin)"),
-        ("Q_hx_hot_bdd", "HX hot side (SUPERVISION ted/tsd)"),
-        ("Q_hx_cold", "HX cold side (debitbrut, tsb - teb)"),
-        ("P_magnet", "P_magnet"),
-        ("Ptot_pupitre", "Ptot (pupitre)"),
+    # heat into the water: P_alim is 0 while the supplies are off (Ptot = 0)
+    p_alim = bal.P_alim.mask(bal.Ptot_pupitre <= 0, 0.0)
+    for series, label in (
+        (bal.Q_hx_hot, "HX hot side (pupitre Tout/Tin)"),
+        (bal.Q_hx_hot_bdd, "HX hot side (SUPERVISION ted/tsd)"),
+        (bal.Q_hx_cold, "HX cold side (debitbrut, tsb - teb)"),
+        (bal.P_magnet, "P_magnet"),
+        (bal.P_magnet + bal.P_hyd + p_alim, "P_magnet + P_hyd + P_alim"),
+        (bal.Ptot_pupitre, "Ptot (pupitre)"),
     ):
-        if bal[col].notna().any():
-            ax[3].plot(t, bal[col], label=label)
+        if series.notna().any():
+            ax[3].plot(t, series, label=label)
     ax[3].set_ylabel("power [MW]")
     for a in ax:
         a.legend(loc="upper right", fontsize=8)
         a.grid(alpha=0.3)
     ax[0].set_title(title)
+    fig.tight_layout()
+    fig.savefig(path, dpi=120)
+
+
+def plot_raw(
+    df: pd.DataFrame,
+    wiring: dict[str, str],
+    probes: dict[str, str],
+    path: Path,
+    title: str,
+) -> None:
+    """Save the recorded signals only (no estimate, no flow gain) to an image.
+
+    Parameters
+    ----------
+    df : :class:`~pandas.DataFrame`
+        Merged pigbrother, pupitre (and ``bdd_*`` SUPERVISION) columns on the
+        pupitre 1 s UTC grid, flows as measured.
+    wiring : dict
+        Magnet voltage channel fed by each supply group, from
+        :func:`housing_wiring`.
+    probes : dict
+        Flow column of each magnet loop, from :func:`flow_probes`.
+    path : :class:`~pathlib.Path`
+        Image file to write.
+    title : str
+        Figure title.
+    """
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    t = df.index.tz_localize("UTC").tz_convert(SITE_TZ)
+    fig, ax = plt.subplots(4, 1, sharex=True, figsize=(11, 12))
+    ax[0].plot(t, df.Pmagnet, label="Pmagnet (pupitre)")
+    ax[0].plot(t, df.Ptot, label="Ptot (pupitre)")
+    for gr, tap in wiring.items():
+        ax[0].plot(t, df[tap] * df[f"Courant_{gr}"] / 1e6, label=f"{tap} x I_{gr}")
+    ax[0].set_ylabel("power [MW]")
+    temps = ["Tin1", "Tin2", "Tout", "TAlimout", "teb", "tsb"]
+    temps += [c for c in ("bdd_ted", "bdd_tsd", "bdd_teb", "bdd_tsb") if c in df]
+    for col in temps:
+        if col in df and df[col].notna().any():
+            ax[1].plot(t, df[col], label=col)
+    ax[1].set_ylabel("[°C]")
+    for magnet, col in sorted(probes.items(), key=lambda p: p[1]):
+        ax[2].plot(t, df[col], label=f"{col} ({magnet})")
+    ax[2].set_ylabel("flow [l/s]")
+    ax[3].plot(t, df.debitbrut, label="debitbrut (heat exchanger cold side)")
+    ax[3].set_ylabel("flow [m3/h]")
+    for a in ax:
+        a.legend(loc="upper right", fontsize=8)
+        a.grid(alpha=0.3)
+    ax[0].set_title(f"{title} (measured)")
     fig.tight_layout()
     fig.savefig(path, dpi=120)
 
@@ -615,6 +1180,18 @@ def main() -> None:
         help="TAlimout time constant [s] (default: 0)",
     )
     ap.add_argument(
+        "--talim-delay",
+        type=float,
+        default=0.0,
+        help="TAlimout transport delay [s] (default: 0)",
+    )
+    ap.add_argument(
+        "--talim-offset",
+        type=float,
+        default=0.0,
+        help="constant added to the TAlimout estimate [K] (default: 0)",
+    )
+    ap.add_argument(
         "--max-lag",
         type=int,
         default=120,
@@ -638,9 +1215,56 @@ def main() -> None:
         help="Ptot includes the magnet pumps: subtract the pump estimate to get "
         "P_alim (default: on)",
     )
+    ap.add_argument(
+        "--flow-gain",
+        type=parse_flow_gain,
+        nargs="+",
+        default=[],
+        metavar="KEY=K",
+        help="flowmeter gain k = Q_meter/Q_true, the measured flow is divided by "
+        "k; KEY: H (insert loop) or B (Bitters loop), mapped to Flow1/Flow2 by "
+        "housing, HX (debitbrut, heat exchanger cold side); e.g. H=0.903 B=0.876",
+    )
+    ap.add_argument(
+        "--hx-temp-offset",
+        type=parse_temp_offset,
+        nargs="+",
+        default=[],
+        metavar="KEY=DT",
+        help="sensor offset T_sensor - T_true [K] subtracted from the river water "
+        "temperatures (pupitre and SUPERVISION); KEY: teb or tsb; e.g. tsb=0.8",
+    )
+    ap.add_argument(
+        "--fit-hx",
+        action="store_true",
+        help="fit the debitbrut gain and the tsb - teb offset so that the cold "
+        "side takes P_magnet + P_hyd + P_alim, and use them (as HX=k and tsb=dT0, "
+        "on top of --flow-gain and --hx-temp-offset)",
+    )
+    ap.add_argument(
+        "--fit-tout",
+        action="store_true",
+        help="fit a common flowmeter gain k (H=B), the delay and time constant of "
+        "the Tout estimate, and use them (on top of --flow-gain)",
+    )
+    ap.add_argument(
+        "--fit-talim",
+        action="store_true",
+        help="fit the power-supply cooling flow, a constant offset, the delay and "
+        "time constant of TAlimout from P_alim (when TAlimout is recorded), and "
+        "use the flow as --conv-flow",
+    )
     ap.add_argument("--csv", type=Path, help="write the 1 s balance to this CSV")
     ap.add_argument("--plot", type=Path, help="save a figure to this file")
+    ap.add_argument(
+        "--raw",
+        action="store_true",
+        help="the --plot figure shows recorded signals only (no estimate, flows "
+        "as measured)",
+    )
     args = ap.parse_args()
+    if args.raw and not args.plot:
+        ap.error("--raw needs --plot")
 
     pup = read_pupitre(args.pupitre)
     pb = read_pigbrother(args.pigbrother)
@@ -649,50 +1273,147 @@ def main() -> None:
         cols = [ch for _, ch in _group_channels(gr, wiring.get(gr))]
         pb = pb.reindex(columns=pb.columns.union(cols))
     p_ref = sum((pb[tap] * pb[f"Courant_{gr}"]).fillna(0) for gr, tap in wiring.items())
-    lag = estimate_lag(p_ref / 1e6, pup.Pmagnet, args.max_lag)
-    pup.index = pup.index + pd.Timedelta(seconds=lag)
+    offset, drift = estimate_clock(p_ref / 1e6, pup.Pmagnet, args.max_lag)
+    pb = to_pupitre_clock(pb, offset, drift, pup.index[0])
+    probes = flow_probes(args.housing, pup.index[0])
 
-    df = pb.join(pup, how="inner").asfreq("1s")
+    raw = pb.join(pup, how="inner").asfreq("1s")
     for gr in CONVERTERS:
-        off = df[list(PUPITRE_CURRENT[gr])].abs().sum(axis=1) < ACTIVE_CURRENT_A
+        off = raw[list(PUPITRE_CURRENT[gr])].abs().sum(axis=1) < ACTIVE_CURRENT_A
         cols = [ch for _, ch in _group_channels(gr, wiring.get(gr))]
-        df.loc[off, cols] = df.loc[off, cols].fillna(0.0)
-    if args.bdd:  # same clock as the pupitre: apply the same offset
-        shift = pd.Timedelta(seconds=lag)
-        sup = read_supervision(args.bdd, df.index[0] - shift, df.index[-1] - shift)
-        sup.index = sup.index + pd.Timedelta(seconds=lag)
+        raw.loc[off, cols] = raw.loc[off, cols].fillna(0.0)
+    if "TAlimout" not in raw:  # not recorded in every pupitre file
+        raw["TAlimout"] = np.nan
+    if args.bdd:  # same clock as the pupitre
+        sup = read_supervision(args.bdd, raw.index[0], raw.index[-1])
         if sup.empty:
             print(f"warning: {args.bdd} has no data for this run")
         else:  # ~5 s samples -> 1 s grid, no interpolation across gaps > 15 s
-            grid = sup.reindex(sup.index.union(df.index)).interpolate(
+            grid = sup.reindex(sup.index.union(raw.index)).interpolate(
                 method="time", limit=15, limit_area="inside"
             )
-            df = df.join(grid.reindex(df.index))
+            raw = raw.join(grid.reindex(raw.index))
 
-    bal = energy_balance(
-        df,
-        wiring,
-        args.vt0,
-        args.rt,
-        args.pump_coef,
-        args.conv_flow,
-        args.delay,
-        args.tau,
-        args.talim_tau,
-        args.ptot_includes_pumps,
-    )
+    gains = dict(args.flow_gain)
+    temp_offsets = dict(args.hx_temp_offset)
+    delay, tau, conv_flow = args.delay, args.tau, args.conv_flow
+    talim = {
+        "delay": args.talim_delay,
+        "tau": args.talim_tau,
+        "offset": args.talim_offset,
+    }
+
+    def balance() -> tuple[pd.DataFrame, pd.DataFrame]:
+        """Corrected inputs and balance with the current gains and parameters."""
+        df = correct_temperatures(correct_flows(raw, gains, probes), temp_offsets)
+        return df, energy_balance(
+            df,
+            wiring,
+            args.vt0,
+            args.rt,
+            args.pump_coef,
+            conv_flow,
+            delay,
+            tau,
+            talim["tau"],
+            args.ptot_includes_pumps,
+            talim["delay"],
+            talim["offset"],
+        )
+
+    df, bal = balance()
+    fit_t = fit_tout(bal, df.Flow1 + df.Flow2) if args.fit_tout else None
+    fit_a = fit_talim(bal) if args.fit_talim else None
+    if fit_t:
+        gains = {
+            **gains,
+            "H": gains.get("H", 1.0) * fit_t["k"],
+            "B": gains.get("B", 1.0) * fit_t["k"],
+        }
+        delay, tau = fit_t["delay"], fit_t["tau"]
+    if fit_a:
+        conv_flow = fit_a["conv_flow"]
+        talim = {"delay": fit_a["delay"], "tau": fit_a["tau"], "offset": fit_a["dT0"]}
+    if fit_t or fit_a:
+        df, bal = balance()
+    # after the Tout fit: P_hyd in the reference heat uses the corrected flows
+    fit_h = fit_hx(bal, df.debitbrut) if args.fit_hx else None
+    if fit_h:
+        gains["HX"] = gains.get("HX", 1.0) * fit_h["k"]
+        temp_offsets["tsb"] = temp_offsets.get("tsb", 0.0) + fit_h["dT0"]
+        df, bal = balance()
 
     print(f"run: {args.pupitre.name}")
-    print(f"pupitre/pigbrother time offset: {lag:+d} s (added to pupitre time)")
+    print(
+        f"pigbrother clock: {offset:+.1f} s at pupitre start, drift "
+        f"{drift * 3600:+.2f} s/h; moved onto the pupitre clock"
+    )
+    print(
+        "flowmeter gains k = Q_meter/Q_true: "
+        + (
+            ", ".join(
+                f"{k} ({'debitbrut' if k == 'HX' else probes[k]}) {g:.4g}"
+                for k, g in gains.items()
+            )
+            or "none"
+        )
+    )
+    if fit_t:
+        print(
+            f"Tout fit: k = {fit_t['k']:.4f}, delay {fit_t['delay']} s, "
+            f"tau {fit_t['tau']:.0f} s, rmse {fit_t['rmse']:.3f} K "
+            f"(given parameters: {fit_t['rmse_given']:.3f} K) -> "
+            f"--flow-gain H={gains['H']:.4g} B={gains['B']:.4g} "
+            f"--delay {fit_t['delay']} --tau {fit_t['tau']:.0f}"
+        )
+        if fit_t["delay"] == FIT_MAX_DELAY_S or fit_t["tau"] == FIT_MAX_TAU_S:
+            print("warning: Tout fit at the edge of its search range")
+    if args.fit_talim and not fit_a:
+        print("TAlimout fit skipped: no TAlimout or P_alim data")
+    if fit_a:
+        print(
+            f"TAlimout fit: F_conv = {fit_a['conv_flow']:.1f} l/s, "
+            f"dT0 = {fit_a['dT0']:+.2f} K, delay {fit_a['delay']} s, "
+            f"tau {fit_a['tau']:.0f} s, rmse {fit_a['rmse']:.3f} K "
+            f"-> --conv-flow {fit_a['conv_flow']:.1f} --talim-delay "
+            f"{fit_a['delay']} --talim-tau {fit_a['tau']:.0f} "
+            f"--talim-offset {fit_a['dT0']:.2f}"
+        )
+        if fit_a["delay"] == FIT_MAX_DELAY_S or fit_a["tau"] == FIT_MAX_TAU_S:
+            print("warning: TAlimout fit at the edge of its search range")
+    if args.fit_hx and not fit_h:
+        print("heat exchanger fit skipped: no debitbrut/teb/tsb data")
+    if fit_h:
+        print(
+            f"heat exchanger fit (reference P_magnet + P_hyd + P_alim): debitbrut "
+            f"k = {fit_h['k']:.4f}, tsb - teb offset {fit_h['dT0']:+.3f} K, "
+            f"delay {fit_h['delay']} s, tau {fit_h['tau']:.0f} s, "
+            f"rmse {fit_h['rmse']:.3f} K -> --flow-gain HX={gains['HX']:.4g} "
+            f"--hx-temp-offset tsb={temp_offsets['tsb']:.3g}"
+        )
+        if fit_h["delay"] == FIT_MAX_DELAY_S or fit_h["tau"] == FIT_MAX_TAU_S:
+            print("warning: heat exchanger fit at the edge of its search range")
+    if temp_offsets:
+        print(
+            "river water sensor offsets: "
+            + ", ".join(f"{k} {v:+.3g} K" for k, v in temp_offsets.items())
+        )
     print(
         f"wiring ({wiring_source}): "
         + ", ".join(f"{gr} -> {tap}" for gr, tap in wiring.items())
     )
     print(
         f"model: V_T0={args.vt0} V, r_T={args.rt} Ohm, pump {args.pump_coef} MW/krpm^3, "
-        f"rho*cp={RHO_CP:.3g} J/(m3 K), Tout delay={args.delay} s tau={args.tau} s, "
-        f"converter flow={args.conv_flow} l/s, "
+        f"rho*cp={RHO_CP:.3g} J/(m3 K), Tout delay={delay} s tau={tau} s, "
+        f"converter flow={conv_flow:.4g} l/s, TAlimout delay={talim['delay']} s "
+        f"tau={talim['tau']} s offset={talim['offset']:+.3g} K, "
         f"Ptot {'includes' if args.ptot_includes_pumps else 'excludes'} pumps"
+    )
+    n_off = int((df.Ptot <= 0).sum())
+    print(
+        f"P_alim not computed: {n_off} s with Ptot = 0, "
+        f"{int(bal.P_alim.isna().sum()) - n_off} s with Ptot below magnet + "
+        "busbar + pumps"
     )
     pd.set_option("display.width", 250)
     pd.set_option("display.max_columns", 30)
@@ -757,7 +1478,9 @@ def main() -> None:
 
     if args.csv:
         bal.to_csv(args.csv, float_format="%.6g")
-    if args.plot:
+    if args.plot and args.raw:
+        plot_raw(raw, wiring, probes, args.plot, args.pupitre.name)
+    elif args.plot:
         plot(bal, args.plot, args.pupitre.name)
 
 
