@@ -143,6 +143,8 @@ CLOCK_MIN_SWING_MW = 1.0  # power change a window needs to fix the lag [MW]
 CLOCK_MIN_SPAN_S = 3600  # time span of the windows needed to fit a drift [s]
 FIT_MAX_DELAY_S = 120  # Tout/TAlimout fits: delay search range [s]
 FIT_MAX_TAU_S = 300  # Tout/TAlimout fits: time constant search range [s]
+DROPOUT_FLOW = 10.0  # a flow below this [l/s] with its pump running is a dropout
+DROPOUT_RPM = 500.0  # pump speed [rpm] above which the pump is running
 
 
 def _group_channels(gr: str, tap: str | None = None) -> list[tuple[str, str]]:
@@ -692,7 +694,27 @@ def fit_lag_filter(
     }
 
 
-def fit_tout(bal: pd.DataFrame, flow: pd.Series) -> dict:
+def flow_dropouts(df: pd.DataFrame) -> pd.Series:
+    """Flag flowmeter dropouts: a magnet flow near 0 while its pump runs.
+
+    Parameters
+    ----------
+    df : :class:`~pandas.DataFrame`
+        Pupitre ``Flow1``, ``Flow2`` [l/s] and ``Rpm1``, ``Rpm2`` [rpm].
+
+    Returns
+    -------
+    :class:`~pandas.Series`
+        True where ``Flow_i`` is below :data:`DROPOUT_FLOW` while ``Rpm_i``
+        is above :data:`DROPOUT_RPM` (e.g. the M10 ``Flow2`` zero readings);
+        a stopped branch (pump off) is not a dropout.
+    """
+    return sum(
+        (df[f"Flow{i}"] < DROPOUT_FLOW) & (df[f"Rpm{i}"] > DROPOUT_RPM) for i in (1, 2)
+    ).astype(bool)
+
+
+def fit_tout(bal: pd.DataFrame, flow: pd.Series, keep: pd.Series | None = None) -> dict:
     """Fit the common flowmeter gain, delay and time constant of ``Tout``.
 
     Model: ``Tout = D_L F_tau[Tin + (k * P_magnet + P_hyd) / (rho*cp*flow)]``,
@@ -708,6 +730,9 @@ def fit_tout(bal: pd.DataFrame, flow: pd.Series) -> dict:
     flow : :class:`~pandas.Series`
         ``Flow1 + Flow2`` used for *bal* [l/s]; samples below 10 l/s (pumps
         off) are left out.
+    keep : :class:`~pandas.Series`, optional
+        Boolean mask of the samples allowed in the fit, e.g. without the
+        :func:`flow_dropouts`; all by default.
 
     Returns
     -------
@@ -715,10 +740,14 @@ def fit_tout(bal: pd.DataFrame, flow: pd.Series) -> dict:
         ``k`` [-] (relative to *flow*), ``delay`` [s], ``tau`` [s], ``rmse``
         and ``rmse_given`` (``Tout_est`` of *bal*) [K] on the fitted samples.
     """
-    q = RHO_CP * flow.where(flow > 10) / 1e3  # [W/K]
+    ok = flow > 10
+    if keep is not None:
+        ok &= keep
+    # the flow is held across left-out samples to drive the filter
+    q = RHO_CP * flow.where(ok).ffill().bfill() / 1e3  # [W/K]
     a = bal.P_magnet * 1e6 / q
     b = bal.Tin + bal.P_hyd * 1e6 / q
-    valid = (a.notna() & b.notna() & bal.Tout.notna()).to_numpy()
+    valid = (ok & a.notna() & b.notna() & bal.Tout.notna()).to_numpy()
     fit = fit_lag_filter(bal.Tout.to_numpy(), _filled(b), [_filled(a)], valid)
     used = valid.copy()
     used[:FIT_MAX_DELAY_S] = False
@@ -772,7 +801,9 @@ def fit_talim(bal: pd.DataFrame) -> dict | None:
     }
 
 
-def fit_hx(bal: pd.DataFrame, debitbrut: pd.Series) -> dict | None:
+def fit_hx(
+    bal: pd.DataFrame, debitbrut: pd.Series, keep: pd.Series | None = None
+) -> dict | None:
     """Fit the ``debitbrut`` meter gain and the ``tsb - teb`` sensor offset.
 
     The heat exchanger cold side has to take the heat put into the primary
@@ -789,6 +820,9 @@ def fit_hx(bal: pd.DataFrame, debitbrut: pd.Series) -> dict | None:
         ``P_alim``, ``Ptot_pupitre``, ``Q_hx_cold`` [MW]).
     debitbrut : :class:`~pandas.Series`
         River water flow used for *bal* [m3/h].
+    keep : :class:`~pandas.Series`, optional
+        Boolean mask of the samples allowed in the fit (``P_hyd`` uses the
+        magnet flows, so :func:`flow_dropouts` are left out); all by default.
 
     Returns
     -------
@@ -802,7 +836,10 @@ def fit_hx(bal: pd.DataFrame, debitbrut: pd.Series) -> dict | None:
     p_ref = bal.P_magnet + bal.P_hyd + _alim_heat(bal.P_alim, bal.Ptot_pupitre)
     x = p_ref * 1e6 / (RHO_CP * deb)
     computed = bal.P_alim.notna() | (bal.Ptot_pupitre <= 0)  # not a power-on gap
-    valid = (dt.notna() & x.notna() & computed).to_numpy()
+    valid = dt.notna() & x.notna() & computed
+    if keep is not None:
+        valid &= keep
+    valid = valid.to_numpy()
     if valid.sum() < 2 * FIT_MAX_DELAY_S:
         return None
     fit = fit_lag_filter(
@@ -1322,7 +1359,8 @@ def main() -> None:
         )
 
     df, bal = balance()
-    fit_t = fit_tout(bal, df.Flow1 + df.Flow2) if args.fit_tout else None
+    keep = ~flow_dropouts(raw)
+    fit_t = fit_tout(bal, df.Flow1 + df.Flow2, keep) if args.fit_tout else None
     fit_a = fit_talim(bal) if args.fit_talim else None
     if fit_t:
         gains = {
@@ -1337,7 +1375,7 @@ def main() -> None:
     if fit_t or fit_a:
         df, bal = balance()
     # after the Tout fit: P_hyd in the reference heat uses the corrected flows
-    fit_h = fit_hx(bal, df.debitbrut) if args.fit_hx else None
+    fit_h = fit_hx(bal, df.debitbrut, keep) if args.fit_hx else None
     if fit_h:
         gains["HX"] = gains.get("HX", 1.0) * fit_h["k"]
         temp_offsets["tsb"] = temp_offsets.get("tsb", 0.0) + fit_h["dT0"]
@@ -1358,6 +1396,11 @@ def main() -> None:
             or "none"
         )
     )
+    if (fit_t or fit_h) and not keep.all():
+        print(
+            f"fits: {int((~keep).sum())} s left out (magnet flow below "
+            f"{DROPOUT_FLOW:g} l/s while its pump runs above {DROPOUT_RPM:g} rpm)"
+        )
     if fit_t:
         print(
             f"Tout fit: k = {fit_t['k']:.4f}, delay {fit_t['delay']} s, "

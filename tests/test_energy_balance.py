@@ -272,3 +272,38 @@ def test_talim_estimate_from_p_alim():
     rise = 1.2e6 / (eb.RHO_CP * 30e-3)  # P_alim 1.2 MW into 30 l/s
     expected = tin + 2.0 + np.array([0.0, rise, rise])  # P_alim 0 at rest
     assert bal.TAlim_est.to_numpy() == pytest.approx(expected.to_numpy())
+
+
+def test_flow_dropouts_need_a_running_pump():
+    df = pd.DataFrame(
+        {
+            "Flow1": [120.0, 0.0, 0.0, 120.0],
+            "Rpm1": [2700.0, 2700.0, 0.0, 2700.0],
+            "Flow2": [140.0, 140.0, 0.0, 3.0],
+            "Rpm2": [2800.0, 2800.0, 0.0, 2800.0],
+        }
+    )
+    # row 2: both pumps stopped (single-magnet run / rest), not a dropout
+    assert eb.flow_dropouts(df).tolist() == [False, True, False, True]
+
+
+def test_fits_ignore_flow_dropouts():
+    bal = _fit_run()
+    rho_q = eb.RHO_CP * bal.flow / 1e3
+    rise = (0.89 * bal.P_magnet + bal.P_hyd) * 1e6 / rho_q
+    bal["Tout"] = eb._shift_filter((bal.Tin + rise).to_numpy(), 22, 19.0)
+    bal["Tout_est"] = bal.Tin + (bal.P_magnet + bal.P_hyd) * 1e6 / rho_q
+    flow = bal.flow.copy()
+    flow.iloc[3000:3600] = 120.0  # one meter reads 0 for 10 min
+    keep = pd.Series(True, index=bal.index)
+    keep.iloc[3000:3600] = False
+    assert eb.fit_tout(bal, flow)["k"] != pytest.approx(0.89, rel=1e-2)
+    fit = eb.fit_tout(bal, flow, keep)
+    assert fit["k"] == pytest.approx(0.89, rel=1e-3)
+    deb = pd.Series(1200.0, index=bal.index)
+    p_ref = bal.P_magnet + bal.P_hyd + bal.P_alim.where(bal.Ptot_pupitre > 0, 0.0)
+    drive = (1.1 * p_ref.interpolate() * 1e6 / (eb.RHO_CP * deb / 3600)).to_numpy()
+    dt = eb._shift_filter(drive, 15, 40.0) + 0.8
+    bal["Q_hx_cold"] = eb.RHO_CP * deb / 3600 * dt / 1e6
+    bal.loc[~keep, "P_hyd"] = 0.2  # P_hyd uses the faulty flow
+    assert eb.fit_hx(bal, deb, keep)["k"] == pytest.approx(1.1, rel=1e-3)
