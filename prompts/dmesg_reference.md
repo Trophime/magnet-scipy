@@ -81,6 +81,32 @@ converter trip at 1805 s.
 it is not in dmesg.** The pupitre header code differs between the two runs: C7 `M23072801-Imax-14350-14350-0xbf96c75c`,
 C8 `M23072801-Imax-14350-14350-14500`. `MAGFILE.conf` at the repo root is an M10 file from 2011 and doesn't apply.
 
+**Update 2026-12-09: C8 rebuilt.** The 2.26 × REF fit above was the wrong model. Each GR is a fixed
+**two-segment** linear function of the command, with a knee shared by both GRs at REF ≈ 9550 A. The REF values are
+multiples of 397.1675 A (one field step; 3971.675 = 10 steps), so the knee is **step 24**, as on M9 2026 with Cirrus.
+Plotting measured current against REF, the 8 cycles fall on a single curve. Script:
+[examples/build_dmesg_reference.py](../examples/build_dmesg_reference.py) writes `<tag>_reference_dmesg_GR*.csv` and
+`circuits-<tag>-dmesg.json` next to the fallback, which it leaves unchanged.
+
+- Fitted on the run's measured pupitre currents, 6 parameters: knee 9550 A (step 24.05); GR1 2.4738 / 1.0512 × REF
+  below / above the knee (982 / 418 A per step); GR2 0.8239 / 4.1985 × REF (327 / 1668 A per step). GR1 at the top
+  REF (14258 A) is 28.6 kA, about 2 × Imax 14350.
+- Clock: run time = PSCR time − 7.6 s, i.e. the pupitre file starts 7.6 s after `Départ programme`, consistent
+  with the 6–7 s stamp delay found with Cirrus in 2026. The fitted offset also absorbs the mean tracking lag,
+  so it can't be separated from the lag here.
+- **The 5-minute `date` lines don't bound the clock.** On C8, the heartbeat before each command implies offsets from
+  −306 to +275 s: kernel lines reach the file up to about 10 min late.
+- Measured − reference: GR1 bias −0.3 A, RMSE 33 A, max 120 A; GR2 bias +5 A, RMSE 50 A, max 191 A. The largest
+  errors are on each up-ramp from the 8737 A plateau to the knee (about 137 s, 7 times): GR1 +90 A, GR2 −150 A. The
+  same interval going down fits within about 10 A, so this up/down asymmetry below the knee is not modelled.
+- A `PSCR_DAC_RAMP_RATE` line without REF/START is logged when the ramp crosses the knee (+136.5 s after 8737 →
+  12312 commands at 5.914 A/s, i.e. REF = 9544 A).
+- Coupled PID run (`coupled_main_refactor`, 0–3000 s) with the dmesg reference: simulated vs measured current
+  RMS 27 A (GR1) and 89 A (GR2). With the fallback, the reference was the measured current itself.
+- Not yet checked: whether the same knee and slopes hold on the other 2024 runs with dmesg (C5 240725, C6, C7
+  240719, C9). If they do, the map could be fixed per period instead of fitted per run. C7 2023 used another table
+  (GR2 = REF).
+
 ### Coverage of the M23072801 campaign
 
 Only 9 of 24 runs have a non-empty dmesg day: C1 231012, C2 240416, C5 240417 and 240725, C6 240726, C7 230919
@@ -226,7 +252,8 @@ It is **not** a drop-in replacement for `Référence_GR1/GR2`.
    `t_max` covers the run. → verify: a table per run (number of commands, span, matched or not).
 4. **Offset per run.** Estimate the dmesg-to-Overview offset from a sharp event or by fitting ramp starts. Check
    whether it is constant (5.4 s on C7) or drifts. → verify: offsets for C7 230919 and 240719, C5 and C6.
-5. **If step 1 gives the rule**: rebuild GR1 and GR2 for C8 and compare with the measured pupitre currents (the
+5. **Done for C8 without step 1 (2026-12-09)**, with the per-run two-segment map fitted on the measured currents
+   (see the C8 update above). Original wording: **if step 1 gives the rule**, rebuild GR1 and GR2 for C8 and compare with the measured pupitre currents (the
    tracking error should be a few A on plateaus). Then decide whether C8 can use a dmesg reference instead of the
    measured-current fallback.
 6. **Otherwise**: use dmesg only for event segmentation and alignment (items 1–3 of the list above), and keep the
