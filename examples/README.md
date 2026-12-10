@@ -236,10 +236,18 @@ fitted gain, `k_cal` is 0.99–1.00 on every M9 plateau. On M10 2026.09.21,
   parameters, how many seconds `P_alim` is not computed, then three
   tables with one row per steady plateau (power stable within 0.2 MW over
   5 min, at least 5 min long, above 1 MW; medians after 2 min of settling):
-  power split (`P_mag`, `P_pup`, `P_bus_GR1`, `P_bus_GR2`, `P_conv`, `P_hyd`,
-  `P_pump_el`, `Ptot`, `P_alim`), temperatures, and heat exchanger
-  (`Q_hot`, `Q_hot_bdd`, `Q_cold`, `cold/hot`, `ted-Tout`, `tsd-Tin`); finally
-  the energy of each term over the whole run [MWh].
+  - power split: `P_mag`, `P_bus_GR1`, `P_bus_GR2`, `P_pump_el (P_hyd)`,
+    `P_alim (P_conv)`, their sum with the bridge model
+    `Σ = P_mag + P_bus_GR1 + P_bus_GR2 + P_pump_el + P_conv`, `Ptot` and
+    `Ptot − Σ` (what the models leave unexplained, mainly transformer
+    losses; `P_alim` itself closes `Ptot` by construction);
+  - heat exchanger: `Q_hot`, `Q_cold`, the heat put into the water
+    `P_in = P_mag + P_hyd + P_alim`, `hot/in`, `cold/in`, and, only when
+    SUPERVISION data cover the run, `Q_hot_bdd`, `ted-Tout`, `tsd-Tin`;
+  - temperatures.
+
+  Finally the power split and heat exchanger tables again for the whole run,
+  as energies [MWh].
 - **`--csv`**: every term above at 1 s, including per-group columns
   (`P_magnet_GR1`, `P_busbar_GR2`, `P_conv_GR1`, …) and `Pmagnet_pupitre`.
 - **`--plot`**: powers (log scale), `Tout` measured vs estimated, `TAlimout`

@@ -307,3 +307,43 @@ def test_fits_ignore_flow_dropouts():
     bal["Q_hx_cold"] = eb.RHO_CP * deb / 3600 * dt / 1e6
     bal.loc[~keep, "P_hyd"] = 0.2  # P_hyd uses the faulty flow
     assert eb.fit_hx(bal, deb, keep)["k"] == pytest.approx(1.1, rel=1e-3)
+
+
+def _plateau_balance() -> pd.DataFrame:
+    """Balance of a 12 min plateau at 20 kA per group."""
+    df = _balance_input(ptot=[0.0] * 720, current=[20e3] * 720)
+    df = df.assign(Ptot=_loads(df) + 1.2)
+    return eb.energy_balance(df, WIRING, 1.0, 1e-4, 0.023, 30.0, 0, 0, 0)
+
+
+def test_format_tables_power_split_and_heat_exchanger():
+    bal = _plateau_balance()
+    tables = eb.format_tables(eb.summarize(bal), bdd=False)
+    power, hx = tables["power split [MW]"], tables["heat exchanger [MW]"]
+    s = bal.iloc[-1]
+    total = s.P_magnet + s.P_busbar_GR1 + s.P_busbar_GR2 + s.P_pump_el + s.P_conv
+    row = power.iloc[0]
+    assert row["Σ"] == pytest.approx(total, abs=1e-3)
+    assert row["Ptot-Σ"] == pytest.approx(s.Ptot_pupitre - total, abs=1e-3)
+    assert row["P_pump_el (P_hyd)"] == f"{s.P_pump_el:.3f} ({s.P_hyd:.3f})"
+    assert row["P_alim (P_conv)"] == f"{s.P_alim:.3f} ({s.P_conv:.3f})"
+    assert "P_pup" not in power
+    p_in = s.P_magnet + s.P_hyd + s.P_alim
+    assert hx.iloc[0]["P_in"] == pytest.approx(p_in, abs=1e-3)
+    assert hx.iloc[0]["cold/in"] == pytest.approx(s.Q_hx_cold / p_in, abs=1e-3)
+    assert "Q_hot_bdd" not in hx and "ted-Tout" not in hx
+    assert (
+        "Q_hot_bdd"
+        in eb.format_tables(eb.summarize(bal), bdd=True)["heat exchanger [MW]"]
+    )
+
+
+def test_run_energy_same_layout():
+    bal = _plateau_balance()
+    energy = eb.run_energy(bal)
+    assert energy.loc["run", "P_mag"] == pytest.approx(bal.P_magnet.sum() / 3600)
+    assert energy.loc["run", "P_in"] == pytest.approx(
+        (bal.P_magnet + bal.P_hyd + bal.P_alim).sum() / 3600
+    )
+    tables = eb.format_tables(energy, bdd=False)
+    assert list(tables["power split [MW]"].index) == ["run"]

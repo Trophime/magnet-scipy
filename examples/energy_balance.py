@@ -1023,6 +1023,34 @@ def steady_segments(
     ]
 
 
+def _heat_in(bal: pd.DataFrame) -> pd.Series:
+    """Heat put into the water ``P_magnet + P_hyd + P_alim`` [MW], ``P_alim`` 0 at rest."""
+    return bal.P_magnet + bal.P_hyd + bal.P_alim.mask(bal.Ptot_pupitre <= 0, 0.0)
+
+
+def _power_terms(s: pd.Series) -> dict:
+    """Power split and heat exchanger terms from medians or energies of a balance."""
+    total = s.P_magnet + s.P_busbar_GR1 + s.P_busbar_GR2 + s.P_pump_el + s.P_conv
+    return {
+        "P_mag": s.P_magnet,
+        "P_bus_GR1": s.P_busbar_GR1,
+        "P_bus_GR2": s.P_busbar_GR2,
+        "P_pump_el": s.P_pump_el,
+        "P_hyd": s.P_hyd,
+        "P_alim": s.P_alim,
+        "P_conv": s.P_conv,
+        "Σ": total,
+        "Ptot": s.Ptot_pupitre,
+        "Ptot-Σ": s.Ptot_pupitre - total,
+        "Q_hot": s.Q_hx_hot,
+        "Q_cold": s.Q_hx_cold,
+        "P_in": s.P_in,
+        "hot/in": s.Q_hx_hot / s.P_in,
+        "cold/in": s.Q_hx_cold / s.P_in,
+        "Q_hot_bdd": s.Q_hx_hot_bdd,
+    }
+
+
 def summarize(bal: pd.DataFrame, settle: int = 120) -> pd.DataFrame:
     """Return the median of each term over every steady plateau.
 
@@ -1036,22 +1064,20 @@ def summarize(bal: pd.DataFrame, settle: int = 120) -> pd.DataFrame:
     Returns
     -------
     :class:`~pandas.DataFrame`
-        One row per plateau, indexed by its local start time.
+        One row per plateau, indexed by its local start time: duration, power
+        split with ``Σ = P_mag + P_bus_GR1 + P_bus_GR2 + P_pump_el + P_conv``
+        compared with ``Ptot``, heat exchanger sides against the heat put into
+        the water ``P_in = P_mag + P_hyd + P_alim`` [MW], temperatures [°C]
+        and sensor checks [K].
     """
+    bal = bal.assign(P_in=_heat_in(bal))
     rows = {}
     for t0, t1 in steady_segments(bal.P_magnet.fillna(bal.Pmagnet_pupitre)):
         s = bal.loc[t0 + pd.Timedelta(seconds=settle) : t1].median()
         start = t0.tz_localize("UTC").tz_convert(SITE_TZ).strftime("%H:%M:%S")
         rows[start] = {
             "dur[min]": (t1 - t0).total_seconds() / 60,
-            "P_mag": s.P_magnet,
-            "P_pup": s.Pmagnet_pupitre,
-            "P_bus_GR1": s.P_busbar_GR1,
-            "P_bus_GR2": s.P_busbar_GR2,
-            "P_conv": s.P_conv,
-            "P_hyd": s.P_hyd,
-            "P_pump_el": s.P_pump_el,
-            "P_alim": s.P_alim,
+            **_power_terms(s),
             "Tin": s.Tin,
             "Tout": s.Tout,
             "Tout_est": s.Tout_est,
@@ -1060,15 +1086,63 @@ def summarize(bal: pd.DataFrame, settle: int = 120) -> pd.DataFrame:
             "TAlim": s.TAlimout,
             "TAlim_est": s.TAlim_est,
             "F_alim_impl[l/s]": s.F_alim_implied,
-            "Ptot": s.Ptot_pupitre,
-            "Q_hot": s.Q_hx_hot,
-            "Q_hot_bdd": s.Q_hx_hot_bdd,
-            "Q_cold": s.Q_hx_cold,
-            "cold/hot": s.Q_hx_cold / s.Q_hx_hot,
             "ted-Tout": s.dT_ted,
             "tsd-Tin": s.dT_tsd,
         }
     return pd.DataFrame.from_dict(rows, orient="index")
+
+
+def run_energy(bal: pd.DataFrame) -> pd.DataFrame:
+    """Return the whole-run energy of each power term.
+
+    Parameters
+    ----------
+    bal : :class:`~pandas.DataFrame`
+        Output of :func:`energy_balance` on a 1 s grid.
+
+    Returns
+    -------
+    :class:`~pandas.DataFrame`
+        One row ``"run"`` with the power split and heat exchanger terms of
+        :func:`summarize` as energies [MWh] (ratios of energies).
+    """
+    e = bal.assign(P_in=_heat_in(bal)).sum(min_count=1) / 3600
+    return pd.DataFrame([_power_terms(e)], index=["run"])
+
+
+def format_tables(terms: pd.DataFrame, bdd: bool) -> dict[str, pd.DataFrame]:
+    """Lay out the power split and heat exchanger tables.
+
+    Parameters
+    ----------
+    terms : :class:`~pandas.DataFrame`
+        Output of :func:`summarize` or :func:`run_energy`.
+    bdd : bool
+        Whether SUPERVISION data are available: adds ``Q_hot_bdd`` and the
+        ``ted - Tout``, ``tsd - Tin`` sensor checks.
+
+    Returns
+    -------
+    dict
+        ``"power split [MW]"`` (``P_pump_el (P_hyd)`` and ``P_alim (P_conv)``
+        as text, ``Σ``, ``Ptot``, ``Ptot-Σ``) and ``"heat exchanger [MW]"``
+        (``Q_hot``, ``Q_cold``, ``P_in``, ``hot/in``, ``cold/in``), values
+        rounded to 3 decimals.
+    """
+    t = terms.round(3)
+
+    def pair(a: str, b: str) -> pd.Series:
+        return terms[a].map("{:.3f}".format) + terms[b].map(" ({:.3f})".format)
+
+    power = t.reindex(columns=["dur[min]", "P_mag", "P_bus_GR1", "P_bus_GR2"])
+    power = power.dropna(axis=1, how="all")
+    power["P_pump_el (P_hyd)"] = pair("P_pump_el", "P_hyd")
+    power["P_alim (P_conv)"] = pair("P_alim", "P_conv")
+    power[["Σ", "Ptot", "Ptot-Σ"]] = t[["Σ", "Ptot", "Ptot-Σ"]]
+    hx_cols = ["Q_hot", "Q_cold", "P_in", "hot/in", "cold/in"]
+    if bdd:
+        hx_cols += [c for c in ("Q_hot_bdd", "ted-Tout", "tsd-Tin") if c in t]
+    return {"power split [MW]": power, "heat exchanger [MW]": t[hx_cols]}
 
 
 def plot(bal: pd.DataFrame, path: Path, title: str) -> None:
@@ -1093,14 +1167,12 @@ def plot(bal: pd.DataFrame, path: Path, title: str) -> None:
         ax[2].plot(t, bal.TAlim_est, label="TAlimout estimated (P_alim)")
     ax[2].plot(t, bal.Tin, label="Tin = (Tin1 + Tin2)/2")
     ax[2].set_ylabel("[°C]")
-    # heat into the water: P_alim is 0 while the supplies are off (Ptot = 0)
-    p_alim = bal.P_alim.mask(bal.Ptot_pupitre <= 0, 0.0)
     for series, label in (
         (bal.Q_hx_hot, "HX hot side (pupitre Tout/Tin)"),
         (bal.Q_hx_hot_bdd, "HX hot side (SUPERVISION ted/tsd)"),
         (bal.Q_hx_cold, "HX cold side (debitbrut, tsb - teb)"),
         (bal.P_magnet, "P_magnet"),
-        (bal.P_magnet + bal.P_hyd + p_alim, "P_magnet + P_hyd + P_alim"),
+        (_heat_in(bal), "P_magnet + P_hyd + P_alim"),
         (bal.Ptot_pupitre, "Ptot (pupitre)"),
     ):
         if series.notna().any():
@@ -1460,21 +1532,11 @@ def main() -> None:
     )
     pd.set_option("display.width", 250)
     pd.set_option("display.max_columns", 30)
-    summary = summarize(bal).round(3)
-    tables = {
-        "power split [MW]": [
-            "dur[min]",
-            "P_mag",
-            "P_pup",
-            "P_bus_GR1",
-            "P_bus_GR2",
-            "P_conv",
-            "P_hyd",
-            "P_pump_el",
-            "Ptot",
-            "P_alim",
-        ],
-        "temperatures [°C]": [
+    summary = summarize(bal)
+    bdd = bool(bal.Q_hx_hot_bdd.notna().any())  # SUPERVISION data for this run
+    tables = format_tables(summary, bdd)
+    tables["temperatures [°C]"] = summary.reindex(
+        columns=[
             "Tin",
             "Tout",
             "Tout_est",
@@ -1483,41 +1545,19 @@ def main() -> None:
             "TAlim",
             "TAlim_est",
             "F_alim_impl[l/s]",
-        ],
-        "heat exchanger [MW], sensor checks [K]": [
-            "P_mag",
-            "Ptot",
-            "Q_hot",
-            "Q_hot_bdd",
-            "Q_cold",
-            "cold/hot",
-            "ted-Tout",
-            "tsd-Tin",
-        ],
+        ]
+    ).round(3)
+    notes = {
+        "power split [MW]": "Σ = P_mag + P_bus_GR1 + P_bus_GR2 + P_pump_el + P_conv",
+        "heat exchanger [MW]": "P_in = P_mag + P_hyd + P_alim",
     }
-    for title, cols in tables.items():
-        print(f"\nsteady plateaus, {title} (medians):")
-        print(summary.reindex(columns=cols).to_string())
-    energy = (
-        bal[
-            [
-                "P_magnet",
-                "P_busbar_GR1",
-                "P_busbar_GR2",
-                "P_conv",
-                "P_hyd",
-                "P_pump_el",
-                "P_alim",
-                "Ptot_pupitre",
-                "Q_hx_hot",
-                "Q_hx_hot_bdd",
-                "Q_hx_cold",
-            ]
-        ].sum(min_count=1)
-        / 3600
-    )
-    print("\nwhole run energy [MWh]:")
-    print(energy.round(3).to_string())
+    for title, table in tables.items():
+        note = f"; {notes[title]}" if title in notes else ""
+        print(f"\nsteady plateaus, {title} (medians{note}):")
+        print(table.to_string())
+    for title, table in format_tables(run_energy(bal), bdd).items():
+        print(f"\nwhole run, {title.replace('[MW]', '[MWh]')}:")
+        print(table.to_string())
 
     if args.csv:
         bal.to_csv(args.csv, float_format="%.6g")
