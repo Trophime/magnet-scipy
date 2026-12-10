@@ -96,11 +96,11 @@ time and give a 1-2 h shift.
 Example
 -------
 ::
-python examples/energy_balance.py \\
+
+    python examples/energy_balance.py \\
         "~/LNCMIG-Data/records/srv-data-install/M9/2024.07.15 - 09:07:12.txt" \\
         ~/LNCMIG-Data/records/pbsurv/M9/Overview/M9_Overview_240715-0907.tdms \\
         --delay 22 --tau 19 --csv balance.csv --plot balance.png
-    
 
     python examples/energy_balance.py \\
         "~/LNCMIG-Data/records/srv-data-install/M9/2026.10.02 - 09:10:07.txt" \\
