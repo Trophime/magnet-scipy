@@ -76,6 +76,12 @@ The figure (``--plot``) compares both sides with the heat put into the
 water, ``P_magnet + P_hyd + P_alim`` (``P_alim`` taken as 0 while ``Ptot``
 is 0); with ``--raw`` it shows the recorded signals only.
 
+Flowmeter faults of the magnet loops (zero readings while the pump runs,
+stuck or wrong values) are detected by ``magnet_scipy.flow_probe`` against
+the pump set point and the pump head, and replaced by a flow rebuilt from
+the head ``HP - BP`` (``--no-repair-flows`` keeps the measured flow); fits
+leave those samples out.
+
 Flowmeters: ``--flow-gain`` divides a measured flow by its meter gain
 ``k = Q_meter / Q_true``, per magnet loop (``H`` insert, ``B`` Bitters, mapped
 to ``Flow1``/``Flow2`` with the housing configuration) and for the heat
@@ -117,6 +123,8 @@ import numpy as np
 import pandas as pd
 from nptdms import TdmsFile
 from scipy.signal import lfilter
+
+from magnet_scipy.flow_probe import REPAIRED, check_flow_probe
 
 SITE_TZ = "Europe/Paris"  # pupitre timestamps are local time; pigbrother is UTC
 RHO_CP = 4.17e6  # [J/(m3 K)] water at ~20 C (flowmeters are on the cold side)
@@ -396,6 +404,44 @@ def correct_flows(
         col = "debitbrut" if key == "HX" else probes[key]
         out[col] = out[col] / gain
     return out
+
+
+def repair_flows(pup: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, dict]]:
+    """Replace flow-probe faults of the magnet loops by a reconstructed flow.
+
+    Each loop is checked with :func:`magnet_scipy.flow_probe.check_flow_probe`
+    (measured flow against the pump set point ``Rpm`` and the pump head
+    ``HP - BP``); samples flagged ``dropout``, ``stuck`` or ``probe`` are
+    replaced by the head witness shifted to the measured flow at the gap
+    edges.
+
+    Parameters
+    ----------
+    pup : :class:`~pandas.DataFrame`
+        Pupitre columns ``Flow1``, ``Flow2`` [l/s], ``Rpm1``, ``Rpm2``
+        [rpm], ``HP1``, ``HP2``, ``BP`` [bar] on a time index.
+
+    Returns
+    -------
+    :class:`~pandas.DataFrame`
+        Copy of *pup* with repaired flows; the measured flow of a repaired
+        loop is kept as ``Flow{g}_measured``.
+    dict
+        Seconds repaired per fault flag, per flow column (empty when none).
+    """
+    out = pup.copy()
+    t = (pup.index - pup.index[0]).total_seconds().to_numpy()
+    repaired = {}
+    for g in (1, 2):
+        frame, _ = check_flow_probe(
+            t, pup[f"Flow{g}"], pup[f"Rpm{g}"], pup[f"HP{g}"], pup["BP"]
+        )
+        bad = frame.flag.isin(REPAIRED).to_numpy()
+        repaired[f"Flow{g}"] = frame.flag[bad].value_counts().to_dict()
+        if bad.any():
+            out[f"Flow{g}_measured"] = pup[f"Flow{g}"]
+            out[f"Flow{g}"] = frame.flow_filled.to_numpy()
+    return out, repaired
 
 
 def parse_temp_offset(text: str) -> tuple[str, float]:
@@ -1195,11 +1241,15 @@ def plot_raw(
 ) -> None:
     """Save the recorded signals only (no estimate, no flow gain) to an image.
 
+    A magnet flow repaired by :func:`repair_flows` is drawn as measured, with
+    the rebuilt flow dashed.
+
     Parameters
     ----------
     df : :class:`~pandas.DataFrame`
         Merged pigbrother, pupitre (and ``bdd_*`` SUPERVISION) columns on the
-        pupitre 1 s UTC grid, flows as measured.
+        pupitre 1 s UTC grid, flows before any gain (``Flow{g}_measured``
+        where repaired).
     wiring : dict
         Magnet voltage channel fed by each supply group, from
         :func:`housing_wiring`.
@@ -1229,13 +1279,19 @@ def plot_raw(
             ax[1].plot(t, df[col], label=col)
     ax[1].set_ylabel("[°C]")
     for magnet, col in sorted(probes.items(), key=lambda p: p[1]):
-        ax[2].plot(t, df[col], label=f"{col} ({magnet})")
+        if f"{col}_measured" in df:  # repaired: show both
+            ax[2].plot(t, df[f"{col}_measured"], label=f"{col} ({magnet})")
+            rebuilt = df[col].where(df[col] != df[f"{col}_measured"])
+            ax[2].plot(t, rebuilt, "k--", label=f"{col} ({magnet}) rebuilt")
+        else:
+            ax[2].plot(t, df[col], label=f"{col} ({magnet})")
     ax[2].set_ylabel("flow [l/s]")
     ax[3].plot(t, df.debitbrut, label="debitbrut (heat exchanger cold side)")
     ax[3].set_ylabel("flow [m3/h]")
     for a in ax:
         a.legend(loc="upper right", fontsize=8)
         a.grid(alpha=0.3)
+    ax[2].legend(loc="lower center", fontsize=8)  # flows sit near the top
     ax[0].set_title(f"{title} (measured)")
     fig.tight_layout()
     fig.savefig(path, dpi=120)
@@ -1335,6 +1391,13 @@ def main() -> None:
         "housing, HX (debitbrut, heat exchanger cold side); e.g. H=0.903 B=0.876",
     )
     ap.add_argument(
+        "--repair-flows",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="replace magnet flowmeter faults (dropouts, stuck or wrong values) "
+        "by a flow rebuilt from the pump head HP - BP (default: on)",
+    )
+    ap.add_argument(
         "--hx-temp-offset",
         type=parse_temp_offset,
         nargs="+",
@@ -1376,6 +1439,9 @@ def main() -> None:
         ap.error("--raw needs --plot")
 
     pup = read_pupitre(args.pupitre)
+    repaired = {}
+    if args.repair_flows:
+        pup, repaired = repair_flows(pup)
     pb = read_pigbrother(args.pigbrother)
     wiring, wiring_source = housing_wiring(args.housing, pup.index[0])
     for gr in CONVERTERS:  # a group missing from the files is fine only if it is off
@@ -1431,7 +1497,14 @@ def main() -> None:
         )
 
     df, bal = balance()
-    keep = ~flow_dropouts(raw)
+    # fits leave out flowmeter faults, detected on the measured flows
+    keep = pd.Series(True, index=raw.index)
+    measured = raw.copy()
+    for col in ("Flow1", "Flow2"):
+        if f"{col}_measured" in raw:
+            measured[col] = raw[f"{col}_measured"]
+            keep &= ~(raw[col] != raw[f"{col}_measured"]).where(raw[col].notna(), False)
+    keep &= ~flow_dropouts(measured)
     fit_t = fit_tout(bal, df.Flow1 + df.Flow2, keep) if args.fit_tout else None
     fit_a = fit_talim(bal) if args.fit_talim else None
     if fit_t:
@@ -1468,10 +1541,22 @@ def main() -> None:
             or "none"
         )
     )
+    if args.repair_flows:
+        magnet = {col: key for key, col in probes.items()}
+        done = [
+            f"{col} ({magnet[col]}) {sum(n.values())} s "
+            f"({', '.join(f'{flag} {k}' for flag, k in n.items())})"
+            for col, n in repaired.items()
+            if n
+        ]
+        print(
+            "flowmeter faults repaired from the pump head: "
+            + ("; ".join(done) or "none")
+        )
     if (fit_t or fit_h) and not keep.all():
         print(
-            f"fits: {int((~keep).sum())} s left out (magnet flow below "
-            f"{DROPOUT_FLOW:g} l/s while its pump runs above {DROPOUT_RPM:g} rpm)"
+            f"fits: {int((~keep).sum())} s of magnet flowmeter faults left out "
+            f"(repaired, or below {DROPOUT_FLOW:g} l/s while the pump runs)"
         )
     if fit_t:
         print(

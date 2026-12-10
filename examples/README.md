@@ -79,6 +79,7 @@ for `--bdd`, `matplotlib` for `--plot`, and optionally `python_magnetrun`
 | `--bdd` | none | SUPERVISION `bdd.csv` export; adds `ted`/`tsd` and finer `teb`/`tsb` to the heat exchanger balance |
 | `--housing` | `M9` | Housing (`M5`, `M7`, `M8`, `M9`, `M10`): which magnet each supply group feeds and each flowmeter measures |
 | `--ptot-includes-pumps` / `--no-ptot-includes-pumps` | on | `Ptot` includes the magnet pumps: subtract `P_pump_el` from it when computing `P_alim` |
+| `--repair-flows` / `--no-repair-flows` | on | Replace magnet flowmeter faults (zero while the pump runs, stuck or wrong values) by a flow rebuilt from the pump head `HP − BP` |
 | `--flow-gain KEY=K …` | none | Flowmeter gain `k = Q_meter/Q_true`; the measured flow is divided by `k`. `KEY`: `H` (insert loop), `B` (Bitters loop), `HX` (`debitbrut`) |
 | `--hx-temp-offset KEY=DT …` | none | Sensor offset `T_sensor − T_true` [K] subtracted from `teb`/`tsb` (pupitre and SUPERVISION). `KEY`: `teb`, `tsb` |
 | `--fit-tout` | off | Fit a common flowmeter gain (`H` = `B`), `--delay` and `--tau` from `Tout`, and use them |
@@ -208,13 +209,23 @@ at the top of its range.
 the cold side has to take at steady state. Only `tsb − teb` is identifiable,
 so the offset goes on `tsb`.
 
-**Flowmeter dropouts** (a magnet flow below 10 l/s while that loop's pump
-runs above 500 rpm, e.g. the M10 `Flow2` zero readings) are left out of
-`--fit-tout` and `--fit-hx` (`P_hyd` uses the magnet flows); the number of
-seconds is printed. Across them the `Tout` fit holds the last good flow to
-drive its filter. A stopped branch (pump off, single-magnet run) is not a
-dropout. The balance itself is not corrected: `Tout_est` still shows the
-dropout.
+**Flowmeter faults** of the magnet loops are repaired before the balance
+(`--repair-flows`, on by default): `magnet_scipy.flow_probe.check_flow_probe`
+checks each flow against two witnesses, the pump set point `Rpm` (lagged)
+and the pump head `HP − BP` (`Q = c·head^n`), both calibrated on the file.
+A zero flow while the head says the pump delivers water is a `dropout`;
+a value disagreeing with both witnesses is a `probe` fault, a value held
+while the witnesses move is `stuck`. Those samples are replaced by the
+head witness shifted to the measured flow at the gap edges; the number of
+seconds per loop and flag is printed, and the `--raw` figure shows the
+rebuilt flow dashed over the measured one. A water flow params file is not
+needed: it only provides the set-point slope when the pump speed barely
+moves in a file. A stopped branch (pump off, single-magnet run) is not a
+fault, and a frozen value that the head confirms (M10 2026.09.21 `Flow1`
+held at 122.2 l/s for 92 min) is left as is. The fits still leave the
+repaired samples out (and, with `--no-repair-flows`, any flow below
+10 l/s while its pump runs above 500 rpm), holding the last good flow
+across them to drive the `Tout` filter.
 
 Results with all three fits:
 
@@ -222,12 +233,14 @@ Results with all three fits:
 |---|---|---|---|---|---|---|---|---|
 | M9 2024.07.15 | 0.886 | 21 s / 14 s / 0.10 K | 35.7 l/s | +2.5 K | 0 s / 79 s / 0.31 K | 1.093 | +1.50 K | 0.98 |
 | M9 2026.10.02 | 0.884 | 22 s / 10 s / 0.16 K | 39.0 l/s | +0.9 K | 0 s / 88 s / 0.46 K | 1.113 | +0.84 K | 0.985–0.997 |
-| M10 2026.09.21 (09:31, `--housing M10`) | 0.883 | 14 s / 32 s / 0.24 K | 50.3 l/s | +3.0 K | 0 s / 95 s / 0.39 K | 1.084 | +1.24 K | |
+| M10 2026.09.21 (09:31, `--housing M10`) | 0.883 | 14 s / 31 s / 0.25 K | 50.3 l/s | +3.0 K | 0 s / 95 s / 0.39 K | 1.084 | +1.24 K | |
 
 The `Tout` rmse with default parameters is 2.3 K, 1.8 K and 2.0 K. With the
-fitted gain, `k_cal` is 0.99–1.00 on every M9 plateau. On M10 2026.09.21,
-1541 s of `Flow2` dropout are left out; without that, the `Tout` fit gave
-`k = 0.73` (rmse 3.9 K).
+fitted gain, `k_cal` is 0.99–1.00 on every plateau. On M10 2026.09.21 the
+1541 s of `Flow2` dropout are rebuilt from the pump head (144–148 l/s
+against 144 l/s measured just before) and left out of the fits; without
+that, the `Tout` fit gave `k = 0.73` (rmse 3.9 K) and `Tout_est` jumped to
+59 °C during the dropout.
 
 ### Output
 
@@ -389,10 +402,10 @@ options (branch at 30 l/s) and with `--fit-tout --fit-talim --fit-hx`:
   (0 s, at the bottom of its range on both runs) and the flow are partly
   confounded, and the fitted curve overshoots at fast ramps where `P_alim`
   spikes.
-- **Fits use the whole run with constant parameters.** Only flowmeter
-  dropouts (flow near 0 with the pump running) are left out; other sensor
-  faults are not. On M10 2026.09.21, `Flow2` reads 0 from 14:10 to 14:35
-  (local) while pump 2 runs at 2800 rpm: `Tout_est` jumps to 59 °C there,
-  and before dropouts were left out `--fit-tout` returned `k = 0.73`. A flow
-  that is wrong but not near 0 (e.g. the 150 l/s clamp seen on M9 in 2025)
-  still biases the fits. Check the `--raw` figure before trusting a fit.
+- **Fits use the whole run with constant parameters.** Only magnet
+  flowmeter faults are left out; temperature or `debitbrut` faults are not.
+  The flowmeter repair relies on the head witness calibrated on the same
+  file, so a fault lasting most of a file, or a meter clamped at full scale
+  (150 l/s on M9 in 2025) while the head still moves, may not be caught.
+  The rebuilt flow follows the head within a few l/s, not the meter's own
+  calibration. Check the `--raw` figure before trusting a fit.

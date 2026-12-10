@@ -347,3 +347,31 @@ def test_run_energy_same_layout():
     )
     tables = eb.format_tables(energy, bdd=False)
     assert list(tables["power split [MW]"].index) == ["run"]
+
+
+def test_repair_flows_fills_a_dropout_from_the_pump_head():
+    n = 4000
+    k = np.arange(n, dtype=float)
+    rpm1 = np.clip(1000 + k, 1000, 2700)  # ramp then plateau
+    rpm2 = np.clip(1000 + 1.2 * k, 1000, 2800)
+    true1, true2 = 1.0 + 0.045 * rpm1, 0.5 + 0.050 * rpm2  # [l/s]
+    bp = 4.0
+    idx = T0 + pd.to_timedelta(k, unit="s")
+    pup = pd.DataFrame(
+        {
+            "Flow1": true1,
+            "Flow2": np.where((k >= 2500) & (k < 3100), 0.0, true2),  # dropout
+            "Rpm1": rpm1,
+            "Rpm2": rpm2,
+            "HP1": bp + (true1 / 31.6) ** 2,
+            "HP2": bp + (true2 / 33.0) ** 2,
+            "BP": bp,
+        },
+        index=idx,
+    )
+    out, repaired = eb.repair_flows(pup)
+    assert repaired["Flow1"] == {}
+    assert repaired["Flow2"].get("dropout", 0) >= 590
+    assert np.abs(out.Flow2 - true2).max() < 2.0
+    assert out.Flow2_measured.iloc[2600] == 0.0
+    assert "Flow1_measured" not in out
