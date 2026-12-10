@@ -3,12 +3,12 @@ requires = ["setuptools>=45", "wheel", "setuptools_scm[toml]>=6.2"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "magnet_diffrax"
+name = "magnet_scipy"
 version = "0.1.0"
 description = "Magnetic coupling simulation for RL circuits with adaptive PID control using scipy"
 readme = "README.md"
 license = {text = "MIT"}
-authors = [{name = "MagnetDB Team", email = "team@magnetdiffrax.com"}]
+authors = [{name = "MagnetDB Team", email = "christophe.trophime@lncmi.cnrs.fr"}]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Science/Research", 
