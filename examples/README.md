@@ -24,38 +24,60 @@ The data sources are complementary:
 
 ### Usage
 
+Options in square brackets are optional (type them without the brackets);
+the fits are described in [Corrections and fits](#corrections-and-fits).
+
+M9, run 2024.07.15:
+
 ```bash
 python examples/energy_balance.py \
     "~/LNCMIG-Data/records/srv-data-install/M9/2024.07.15 - 09:07:12.txt" \
     ~/LNCMIG-Data/records/pbsurv/M9/Overview/M9_Overview_240715-0907.tdms \
-    --delay 22 --tau 19 --csv balance.csv --plot balance.png
+    [--fit-tout] [--fit-talim] [--fit-hx] \
+    [--csv balance.csv] [--plot balance.png]
 ```
 
-With the SUPERVISION export (2026 runs):
+M9, run 2026.10.02, with the SUPERVISION export (2026 runs):
 
 ```bash
 python examples/energy_balance.py \
     "~/LNCMIG-Data/records/srv-data-install/M9/2026.10.02 - 09:10:07.txt" \
     ~/LNCMIG-Data/records/pbsurv/M9/Overview/M9_Overview_261002-0909.tdms \
-    --bdd ~/github/magnetdb-duckdb-demo/Data/bdd.csv --plot balance.png
+    --bdd ~/github/magnetdb-duckdb-demo/Data/bdd.csv \
+    [--fit-tout] [--fit-talim] [--fit-hx] \
+    [--csv balance.csv] [--plot balance.png]
 ```
 
-Fitting the flowmeter gains, sensor offsets and dynamics, then reusing them:
+M10, run 2026.09.21 (`--housing M10` for the wiring and the flowmeter
+mapping; its `Flow2` dropout is rebuilt from the pump head):
 
 ```bash
-python examples/energy_balance.py <pupitre.txt> <overview.tdms> \
-    --fit-tout --fit-talim --fit-hx --plot balance.png
-# each fit prints the flags that reproduce it, e.g.
+python examples/energy_balance.py \
+    "~/LNCMIG-Data/records/srv-data-install/M10/2026.09.21 - 09:31:09.txt" \
+    ~/LNCMIG-Data/records/pbsurv/M10/Overview/M10_Overview_260921-0922.tdms \
+    --housing M10 \
+    [--fit-tout] [--fit-talim] [--fit-hx] \
+    [--csv balance.csv] [--plot balance.png]
+```
+
+Each fit prints the flags that reproduce it, to reuse without fitting, e.g.
+for M9 2024.07.15:
+
+```bash
 python examples/energy_balance.py <pupitre.txt> <overview.tdms> \
     --flow-gain H=0.8855 B=0.8855 HX=1.093 --hx-temp-offset tsb=1.50 \
     --delay 21 --tau 14 --conv-flow 35.7 --talim-delay 0 --talim-tau 79 \
     --talim-offset 2.52
 ```
 
-Recorded signals only (no estimate, flows as measured):
+Recorded signals only (no estimate, flows as measured, rebuilt flows
+dashed), e.g. for the M10 run:
 
 ```bash
-python examples/energy_balance.py <pupitre.txt> <overview.tdms> --plot raw.png --raw
+python examples/energy_balance.py \
+    "~/LNCMIG-Data/records/srv-data-install/M10/2026.09.21 - 09:31:09.txt" \
+    ~/LNCMIG-Data/records/pbsurv/M10/Overview/M10_Overview_260921-0922.tdms \
+    --housing M10 --plot raw.png --raw
 ```
 
 The first argument is the pupitre file; the following ones are the pigbrother
