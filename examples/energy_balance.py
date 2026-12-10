@@ -51,7 +51,7 @@ Temperatures:
   ``--talim-delay``, ``--talim-tau``); ``--fit-talim`` (when the pupitre
   records ``TAlimout``) fits them with ``Flow_conv`` on powered periods and
   uses them. The flow that closes the balance with the measured ``P_alim``,
-  ``P_alim / (rho*cp*(TAlimout - Tin))``, is also reported.
+  ``P_alim / (rho*cp*(TAlimout - dT0 - Tin))``, is also reported.
 
 ``Flow_conv`` is the total flow of the power-supply cooling circuits (own
 pumps PA1-PA3, two parallel circuits A1/A2 and A3/A4, no flowmeter): drawn
@@ -64,7 +64,9 @@ Heat exchanger:
 
 - hot (primary) side, from the pupitre: inlet is ``Tout`` mixed with the
   power-supply return ``TAlimout`` (weight ``Flow_conv``), outlet is
-  ``Tin``; ``Q_hot = rho*cp*(Flow1 + Flow2 + Flow_conv)*(T_in - T_out)``;
+  ``Tin``; ``Q_hot = rho*cp*(Flow1 + Flow2 + Flow_conv)*(T_in - T_out)``,
+  with ``TAlimout`` less the ``--talim-offset`` (fitted ``dT0``), taken as
+  a sensor offset;
 - hot side, from SUPERVISION (``--bdd``): same formula with ``ted`` in place
   of ``Tout`` and ``tsd`` in place of ``Tin`` (same measurement points, other
   sensors); ``ted - Tout`` and ``tsd - Tin`` are reported as sensor checks;
@@ -943,7 +945,9 @@ def energy_balance(
     talim_delay : float, optional
         Transport delay of the ``TAlimout`` estimate [s] (default: 0).
     talim_offset : float, optional
-        Constant added to the ``TAlimout`` estimate [K] (default: 0).
+        Constant added to the ``TAlimout`` estimate [K] (default: 0), taken
+        as an offset of the ``TAlimout`` reading: it is subtracted from
+        ``TAlimout`` in ``F_alim_implied`` and the heat exchanger hot side.
 
     Returns
     -------
@@ -955,7 +959,8 @@ def energy_balance(
         ``Ptot_pupitre`` [MW], temperatures [°C] (``Tin``, ``Tout``,
         ``Tout_est``, ``TAlimout``, ``TAlim_est``), calorimetric ratio
         ``k_cal`` [-], the power-supply cooling flow closing the ``TAlimout``
-        balance with ``P_alim`` ``F_alim_implied`` [l/s], and the heat
+        balance (less ``talim_offset``) with ``P_alim`` ``F_alim_implied``
+        [l/s], and the heat
         exchanger terms [MW]
         ``Q_hx_hot`` (pupitre), ``Q_hx_hot_bdd`` (SUPERVISION ``ted``/``tsd``,
         NaN without ``bdd_*`` columns) and ``Q_hx_cold``, with the sensor
@@ -1000,7 +1005,8 @@ def energy_balance(
     out["Tin"], out["Tout"], out["TAlimout"] = tin, df.Tout, df.TAlimout
     out["Tout_est"] = low_pass(tin + heat * 1e6 / (RHO_CP * flow), delay, tau)
     out["k_cal"] = RHO_CP * flow * (df.Tout - tin) / (heat * 1e6)
-    out["F_alim_implied"] = 1e3 * out.P_alim * 1e6 / (RHO_CP * (df.TAlimout - tin))
+    talim = df.TAlimout - talim_offset  # TAlimout reading less its offset
+    out["F_alim_implied"] = 1e3 * out.P_alim * 1e6 / (RHO_CP * (talim - tin))
     # power-supply circuit: transformer + converter losses (P_alim, 0 at rest)
     alim_rise = (
         _alim_heat(out.P_alim, df.Ptot) * 1e6 / (RHO_CP * conv_flow / 1e3)
@@ -1014,17 +1020,15 @@ def energy_balance(
     )
 
     # heat exchanger: hot side = magnet branches (Tout) + power-supply return
-    # (TAlimout), both cooled down to Tin
+    # (TAlimout less the offset of its estimate), both cooled down to Tin
     f_conv = (conv_flow or 0.0) / 1e3  # [m3/s]
     out["Ptot_pupitre"] = df["Ptot"]
-    out["Q_hx_hot"] = (
-        RHO_CP * (flow * (df.Tout - tin) + f_conv * (df.TAlimout - tin)) / 1e6
-    )
+    out["Q_hx_hot"] = RHO_CP * (flow * (df.Tout - tin) + f_conv * (talim - tin)) / 1e6
     bdd = "bdd_ted" in df
     if bdd:  # SUPERVISION ted/tsd: same points as Tout/Tin, other sensors
         out["Q_hx_hot_bdd"] = (
             RHO_CP
-            * (flow * (df.bdd_ted - df.bdd_tsd) + f_conv * (df.TAlimout - df.bdd_tsd))
+            * (flow * (df.bdd_ted - df.bdd_tsd) + f_conv * (talim - df.bdd_tsd))
             / 1e6
         )
     else:
@@ -1354,7 +1358,9 @@ def main() -> None:
         "--talim-offset",
         type=float,
         default=0.0,
-        help="constant added to the TAlimout estimate [K] (default: 0)",
+        help="TAlimout sensor offset [K]: added to the TAlimout estimate, "
+        "subtracted from TAlimout in the implied supply flow and the heat "
+        "exchanger hot side (default: 0)",
     )
     ap.add_argument(
         "--max-lag",

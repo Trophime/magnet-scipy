@@ -74,7 +74,7 @@ for `--bdd`, `matplotlib` for `--plot`, and optionally `python_magnetrun`
 | `--tau` | `0` | First-order time constant of the `Tout` estimate [s] |
 | `--talim-delay` | `0` | Transport delay applied to the `TAlimout` estimate [s] |
 | `--talim-tau` | `0` | First-order time constant of the `TAlimout` estimate [s] |
-| `--talim-offset` | `0` | Constant added to the `TAlimout` estimate [K] |
+| `--talim-offset` | `0` | `TAlimout` sensor offset [K]: added to the `TAlimout` estimate, subtracted from `TAlimout` in `F_alim_implied` and `Q_hx_hot` |
 | `--max-lag` | `120` | Search range of each local pupitre/pigbrother lag [s] |
 | `--bdd` | none | SUPERVISION `bdd.csv` export; adds `ted`/`tsd` and finer `teb`/`tsb` to the heat exchanger balance |
 | `--housing` | `M9` | Housing (`M5`, `M7`, `M8`, `M9`, `M10`): which magnet each supply group feeds and each flowmeter measures |
@@ -146,8 +146,8 @@ All powers are in MW, on a 1 s UTC grid.
 | `Tout_est` | `Tin + (P_magnet + P_hyd)/(ρcp·(Flow1 + Flow2))` with the corrected flows, then delay (`--delay`) and first-order lag (`--tau`) | estimate |
 | `k_cal` | `ρcp·(Flow1 + Flow2)·(Tout − Tin)/(P_magnet + P_hyd)`: fraction of the heat seen by the water | measured |
 | `TAlim_est` | `dT0 + Tin + P_alim/(ρcp·Flow_conv)`, `P_alim` taken as 0 while `Ptot` is 0 and interpolated across the power-on gaps, then delay and first-order lag (`--talim-offset`, `--talim-delay`, `--talim-tau`; disabled with `--conv-flow 0`) | estimate |
-| `F_alim_implied` | `P_alim/(ρcp·(TAlimout − Tin))` [l/s]: power-supply cooling flow that closes the balance with the measured losses | derived |
-| `Q_hx_hot` | `ρcp·(F_mag·(Tout − Tin) + F_conv·(TAlimout − Tin))`, `F_mag = Flow1 + Flow2`, `F_conv` = `--conv-flow` | measured (pupitre) |
+| `F_alim_implied` | `P_alim/(ρcp·(TAlimout − dT0 − Tin))` [l/s], `dT0` = `--talim-offset`: power-supply cooling flow that closes the balance with the measured losses | derived |
+| `Q_hx_hot` | `ρcp·(F_mag·(Tout − Tin) + F_conv·(TAlimout − dT0 − Tin))`, `F_mag = Flow1 + Flow2`, `F_conv` = `--conv-flow`, `dT0` = `--talim-offset` (fitted by `--fit-talim`), taken as a `TAlimout` sensor offset | measured (pupitre) |
 | `Q_hx_hot_bdd` | same with `ted` for `Tout` and `tsd` for `Tin`, only with `--bdd` | measured (SUPERVISION) |
 | `Q_hx_cold` | `ρcp·debitbrut/3600·(tsb − teb)`, `debitbrut` = river-water flow [m³/h]; `teb`/`tsb` from SUPERVISION when given, pupitre otherwise; after `HX` gain and `teb`/`tsb` offsets | measured |
 | `dT_ted`, `dT_tsd` | `ted − Tout`, `tsd − Tin`: agreement of the two sensor pairs [K], only with `--bdd` | sensor check |
@@ -229,11 +229,11 @@ across them to drive the `Tout` filter.
 
 Results with all three fits:
 
-| Run | `k` (H = B) | `Tout` `L` / `τ` / rmse | `Flow_conv` | `dT0` | `TAlimout` `L` / `τ` / rmse | `k_HX` | `δ` | `cold/hot` after |
+| Run | `k` (H = B) | `Tout` `L` / `τ` / rmse | `Flow_conv` | `dT0` | `TAlimout` `L` / `τ` / rmse | `k_HX` | `δ` | `hot/in`, `cold/in` after |
 |---|---|---|---|---|---|---|---|---|
-| M9 2024.07.15 | 0.886 | 21 s / 14 s / 0.10 K | 35.7 l/s | +2.5 K | 0 s / 79 s / 0.31 K | 1.093 | +1.50 K | 0.98 |
-| M9 2026.10.02 | 0.884 | 22 s / 10 s / 0.16 K | 39.0 l/s | +0.9 K | 0 s / 88 s / 0.46 K | 1.113 | +0.84 K | 0.985–0.997 |
-| M10 2026.09.21 (09:31, `--housing M10`) | 0.883 | 14 s / 31 s / 0.25 K | 50.3 l/s | +3.0 K | 0 s / 95 s / 0.39 K | 1.084 | +1.24 K | |
+| M9 2024.07.15 | 0.886 | 21 s / 14 s / 0.10 K | 35.7 l/s | +2.5 K | 0 s / 79 s / 0.31 K | 1.093 | +1.50 K | 0.99–1.00, 1.00 |
+| M9 2026.10.02 | 0.884 | 22 s / 10 s / 0.16 K | 39.0 l/s | +0.9 K | 0 s / 88 s / 0.46 K | 1.113 | +0.84 K | 0.98–1.00, 0.99–1.01 |
+| M10 2026.09.21 (09:31, `--housing M10`) | 0.883 | 14 s / 31 s / 0.25 K | 50.3 l/s | +3.0 K | 0 s / 95 s / 0.39 K | 1.084 | +1.24 K | 1.00, 0.99–1.01 |
 
 The `Tout` rmse with default parameters is 2.3 K, 1.8 K and 2.0 K. With the
 fitted gain, `k_cal` is 0.99–1.00 on every plateau. On M10 2026.09.21 the
@@ -298,8 +298,8 @@ options (branch at 30 l/s) and with `--fit-tout --fit-talim --fit-hx`:
 |---|---|---|---|---|---|---|---|---|
 | default | 15.67 | 17.71 | 15.18 | 14.91 | 20.64 | 1.36 | −0.37 | −0.05 |
 | default | 20.08 | 22.42 | 19.23 | 18.87 | 25.77 | 1.34 | −0.42 | −0.04 |
-| fits | 15.67 | 17.71 | 17.33 | 17.03 | 17.15 | 0.99 | −0.37 | −0.05 |
-| fits | 20.08 | 22.42 | 21.93 | 21.54 | 21.76 | 0.99 | −0.42 | −0.04 |
+| fits | 15.67 | 17.71 | 17.18 | 16.88 | 17.15 | 1.00 | −0.37 | −0.05 |
+| fits | 20.08 | 22.42 | 21.78 | 21.39 | 21.76 | 1.00 | −0.42 | −0.04 |
 
 ### Limitations
 
@@ -397,9 +397,13 @@ options (branch at 30 l/s) and with `--fit-tout --fit-talim --fit-hx`:
   `V_T0`, `r_T`): the circuit also cools the transformers (water/oil
   exchangers), whose losses are part of `Ptot`. `TAlim_est` is therefore
   computed from `P_alim`, not from `P_conv`. `--fit-talim` gives 36–39 l/s
-  on M9 (2024.07.15, 2026.10.02), slightly above `F_alim_implied` because
-  its offset `dT0` (+0.9 to +2.5 K) takes part of the rise; `dT0`, the delay
-  (0 s, at the bottom of its range on both runs) and the flow are partly
+  on M9 (2024.07.15, 2026.10.02) and 50 l/s on M10 (2026.09.21), with an
+  offset `dT0` of +0.9 to +3.0 K. Taken as a `TAlimout` sensor offset,
+  `dT0` is removed from `F_alim_implied` and `Q_hx_hot` too:
+  `F_alim_implied` then rises from 25–37 l/s to 35–44 l/s (M9) and from
+  32–33 l/s to 49–52 l/s (M10), in line with the fitted flow, and
+  `Q_hot/P_in` is 0.98–1.00 on every plateau. `dT0`, the delay (0 s, at
+  the bottom of its range on every run) and the flow are partly
   confounded, and the fitted curve overshoots at fast ramps where `P_alim`
   spikes.
 - **Fits use the whole run with constant parameters.** Only magnet

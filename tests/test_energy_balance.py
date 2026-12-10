@@ -375,3 +375,21 @@ def test_repair_flows_fills_a_dropout_from_the_pump_head():
     assert np.abs(out.Flow2 - true2).max() < 2.0
     assert out.Flow2_measured.iloc[2600] == 0.0
     assert "Flow1_measured" not in out
+
+
+def test_q_hot_takes_the_talim_offset_out_of_the_supply_branch():
+    df = _balance_input(ptot=[25.0, 25.0], current=[20e3, 20e3])
+    args = (WIRING, 1.0, 1e-4, 0.023, 30.0, 0, 0, 0)
+    plain = eb.energy_balance(df, *args)
+    shifted = eb.energy_balance(df, *args, talim_offset=2.5)
+    drop = eb.RHO_CP * 30e-3 * 2.5 / 1e6  # [MW]
+    assert (plain.Q_hx_hot - shifted.Q_hx_hot).to_numpy() == pytest.approx([drop] * 2)
+
+
+def test_implied_alim_flow_takes_the_talim_offset_out():
+    df = _balance_input(ptot=[25.0], current=[20e3])
+    args = (WIRING, 1.0, 1e-4, 0.023, 30.0, 0, 0, 0)
+    bal = eb.energy_balance(df, *args, talim_offset=2.5)
+    dt = df.TAlimout.iloc[0] - 2.5 - (df.Tin1.iloc[0] + df.Tin2.iloc[0]) / 2
+    expected = 1e3 * bal.P_alim.iloc[0] * 1e6 / (eb.RHO_CP * dt)  # [l/s]
+    assert bal.F_alim_implied.iloc[0] == pytest.approx(expected)
