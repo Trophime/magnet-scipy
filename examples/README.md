@@ -6,7 +6,9 @@ Splits the electrical power of one magnet run into what is dissipated in the
 magnets, the DC busbars, the power supplies (Graetz bridges) and the pumps,
 compares the measured cooling temperatures `Tout` and `TAlimout` with
 estimates computed from those powers, and balances the heat exchanger
-(primary side against secondary/river-water side).
+(primary side against secondary/river-water side). Flowmeter gains and
+river-water sensor offsets can be given or fitted, together with the
+dynamics of the `Tout` and `TAlimout` estimates.
 
 The data sources are complementary:
 
@@ -38,10 +40,29 @@ python examples/energy_balance.py \
     --bdd ~/github/magnetdb-duckdb-demo/Data/bdd.csv --plot balance.png
 ```
 
+Fitting the flowmeter gains, sensor offsets and dynamics, then reusing them:
+
+```bash
+python examples/energy_balance.py <pupitre.txt> <overview.tdms> \
+    --fit-tout --fit-talim --fit-hx --plot balance.png
+# each fit prints the flags that reproduce it, e.g.
+python examples/energy_balance.py <pupitre.txt> <overview.tdms> \
+    --flow-gain H=0.8855 B=0.8855 HX=1.093 --hx-temp-offset tsb=1.50 \
+    --delay 21 --tau 14 --conv-flow 35.7 --talim-delay 0 --talim-tau 79 \
+    --talim-offset 2.52
+```
+
+Recorded signals only (no estimate, flows as measured):
+
+```bash
+python examples/energy_balance.py <pupitre.txt> <overview.tdms> --plot raw.png --raw
+```
+
 The first argument is the pupitre file; the following ones are the pigbrother
 Overview (1 Hz) or Archive (120 Hz) files covering the run. Archive channels
-are averaged to 1 s. Requires `numpy`, `pandas`, `nptdms`, `duckdb` for
-`--bdd` and `matplotlib` for `--plot`.
+are averaged to 1 s. Requires `numpy`, `pandas`, `scipy`, `nptdms`, `duckdb`
+for `--bdd`, `matplotlib` for `--plot`, and optionally `python_magnetrun`
+(housing wiring and flowmeter mapping); all are in the project `.venv`.
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -51,18 +72,27 @@ are averaged to 1 s. Requires `numpy`, `pandas`, `nptdms`, `duckdb` for
 | `--conv-flow` | `30` | Total cooling flow of the power-supply circuits [l/s]; `0` leaves the branch out of the heat exchanger balance and disables the `TAlimout` estimate |
 | `--delay` | `0` | Transport delay applied to the `Tout` estimate [s] |
 | `--tau` | `0` | First-order time constant of the `Tout` estimate [s] |
+| `--talim-delay` | `0` | Transport delay applied to the `TAlimout` estimate [s] |
 | `--talim-tau` | `0` | First-order time constant of the `TAlimout` estimate [s] |
-| `--max-lag` | `120` | Search range of the pupitre/pigbrother time offset [s] |
+| `--talim-offset` | `0` | Constant added to the `TAlimout` estimate [K] |
+| `--max-lag` | `120` | Search range of each local pupitre/pigbrother lag [s] |
 | `--bdd` | none | SUPERVISION `bdd.csv` export; adds `ted`/`tsd` and finer `teb`/`tsb` to the heat exchanger balance |
-| `--housing` | `M9` | Housing (`M5`, `M7`, `M8`, `M9`, `M10`): which magnet each supply group feeds |
+| `--housing` | `M9` | Housing (`M5`, `M7`, `M8`, `M9`, `M10`): which magnet each supply group feeds and each flowmeter measures |
 | `--ptot-includes-pumps` / `--no-ptot-includes-pumps` | on | `Ptot` includes the magnet pumps: subtract `P_pump_el` from it when computing `P_alim` |
+| `--flow-gain KEY=K …` | none | Flowmeter gain `k = Q_meter/Q_true`; the measured flow is divided by `k`. `KEY`: `H` (insert loop), `B` (Bitters loop), `HX` (`debitbrut`) |
+| `--hx-temp-offset KEY=DT …` | none | Sensor offset `T_sensor − T_true` [K] subtracted from `teb`/`tsb` (pupitre and SUPERVISION). `KEY`: `teb`, `tsb` |
+| `--fit-tout` | off | Fit a common flowmeter gain (`H` = `B`), `--delay` and `--tau` from `Tout`, and use them |
+| `--fit-talim` | off | Fit `--conv-flow`, `--talim-offset`, `--talim-delay` and `--talim-tau` from `TAlimout` (when recorded), and use them |
+| `--fit-hx` | off | Fit the `debitbrut` gain (`HX`) and the `tsb − teb` offset (on `tsb`), and use them |
 | `--csv` | none | Write the 1 s balance to this CSV file |
-| `--plot` | none | Save a figure (powers, `Tout`, `TAlimout`) to this file |
+| `--plot` | none | Save a figure to this file |
+| `--raw` | off | With `--plot`: show the recorded signals only |
 
 `--vt0`, `--rt`, `--pump-coef` and `--conv-flow` are model parameters, not
-measured values (see [Limitations](#limitations)). `--delay 22
---tau 19` are the `Tout` dynamics found on M9 run 2023.09.16 (22 s transport,
-19 s first-order).
+measured values (see [Limitations](#limitations)). Gains given with
+`--flow-gain` / `--hx-temp-offset` and the fitted ones combine: a fit is
+made on the flows already corrected, and its result multiplies (gains) or
+adds to (offsets) the given value.
 
 ### Channels used
 
@@ -76,7 +106,7 @@ measured values (see [Limitations](#limitations)). `--delay 22
 | pupitre | `Flow1`, `Flow2` [l/s], `HP1`, `HP2`, `BP` [bar], `Rpm1`, `Rpm2` | hydraulics of the two magnet branches |
 | pupitre | `Pmagnet` [MW], `Idcct1..4` [A] | time alignment, group on/off detection |
 | pupitre | `teb`, `tsb` [°C], `debitbrut` [m³/h] | river-water (cold) side of the exchanger |
-| pupitre | `Ptot` [MW] | `Pmagnet` + busbars + magnet pumps + power supplies (transformers, converters); only computed while the supplies run |
+| pupitre | `Ptot` [MW] | `Pmagnet` + busbars + magnet pumps + power supplies (transformers, converters); only computed while the supplies run; sample-and-hold, a new value every ~5–6 s |
 | SUPERVISION | `teb`, `tsb` [°C] | river-water side in/out (same as pupitre, finer resolution) |
 | SUPERVISION | `ted`, `tsd` [°C] | primary side, same points as `Tout` and `Tin`; second sensor pair |
 
@@ -91,7 +121,9 @@ paired with the current of the group feeding that magnet. When
 configuration, at the version in force at the start of the run (e.g. M10
 had its supplies swapped from 2021-03-25 to 2021-09-29); otherwise a built-in
 copy of the base wiring is used and the script says so. The wiring used is
-printed.
+printed. The same configuration maps the flowmeters to the magnet loops for
+`--flow-gain H=… B=…`: `Flow1` is the insert loop on M9 and M7, the
+Bitters loop on M5, M8 and M10.
 
 Channel names with spaces (2023 files, e.g. `Courant GR1`) are accepted. A
 group whose channels are missing from the pigbrother files (single-group
@@ -106,17 +138,17 @@ All powers are in MW, on a 1 s UTC grid.
 |---|---|---|
 | Magnets `P_magnet` | `ALL_internes·I_insert + ALL_externes·I_Bitter`, currents `Courant_GR1`/`Courant_GR2` per the housing wiring; pigbrother equivalent of the pupitre `Pmagnet` (`= Σ Ucoil_k·Icoil_k`) | measured |
 | Busbars `P_busbar_GRx` | `Puissance_Ax + Puissance_Ay − P_magnet` of the magnet that group feeds (`Puissance_A = Tension_A·Courant_A`) | measured |
-| Power supplies `P_alim` | `Ptot − P_magnet − P_busbar_GR1 − P_busbar_GR2 − P_pump_el`, i.e. `Ptot − Σ Puissance_A − P_pump_el` (no pump term with `--no-ptot-includes-pumps`): transformer + converter losses | derived |
+| Power supplies `P_alim` | `Ptot − P_magnet − P_busbar_GR1 − P_busbar_GR2 − P_pump_el`, i.e. `Ptot − Σ Puissance_A − P_pump_el` (no pump term with `--no-ptot-includes-pumps`): transformer + converter losses. `Ptot` is interpolated between its updates; `P_alim` is NaN while `Ptot` is 0 (supplies off) and where it would be negative (`Ptot` below its loads, under ~2 MW at power-on), and is never negative | derived |
 | Power supplies `P_conv` | `Σ_bridges 2·(V_T0·I_p + r_T·I_p²)` — two thyristors always conduct in series in a Graetz bridge | model |
 | Pumps, hydraulic `P_hyd` | `Σ_i (HP_i − BP)·Flow_i`: flow work dissipated by friction between the HP and BP taps, i.e. in the magnets | measured |
 | Pumps, electrical `P_pump_el` | `pump_coef·((Rpm1/1000)³ + (Rpm2/1000)³)`, magnet pumps only | estimate |
-| `Tout_est` | `Tin + (P_magnet + P_hyd)/(ρcp·(Flow1 + Flow2))`, then delay and first-order lag | estimate |
+| `Tout_est` | `Tin + (P_magnet + P_hyd)/(ρcp·(Flow1 + Flow2))` with the corrected flows, then delay (`--delay`) and first-order lag (`--tau`) | estimate |
 | `k_cal` | `ρcp·(Flow1 + Flow2)·(Tout − Tin)/(P_magnet + P_hyd)`: fraction of the heat seen by the water | measured |
-| `TAlim_est` | `Tin + P_conv/(ρcp·Flow_conv)`, bridge losses only (disabled with `--conv-flow 0`) | estimate |
+| `TAlim_est` | `dT0 + Tin + P_alim/(ρcp·Flow_conv)`, `P_alim` taken as 0 while `Ptot` is 0 and interpolated across the power-on gaps, then delay and first-order lag (`--talim-offset`, `--talim-delay`, `--talim-tau`; disabled with `--conv-flow 0`) | estimate |
 | `F_alim_implied` | `P_alim/(ρcp·(TAlimout − Tin))` [l/s]: power-supply cooling flow that closes the balance with the measured losses | derived |
 | `Q_hx_hot` | `ρcp·(F_mag·(Tout − Tin) + F_conv·(TAlimout − Tin))`, `F_mag = Flow1 + Flow2`, `F_conv` = `--conv-flow` | measured (pupitre) |
 | `Q_hx_hot_bdd` | same with `ted` for `Tout` and `tsd` for `Tin`, only with `--bdd` | measured (SUPERVISION) |
-| `Q_hx_cold` | `ρcp·debitbrut/3600·(tsb − teb)`, `debitbrut` = river-water flow [m³/h]; `teb`/`tsb` from SUPERVISION when given, pupitre otherwise | measured |
+| `Q_hx_cold` | `ρcp·debitbrut/3600·(tsb − teb)`, `debitbrut` = river-water flow [m³/h]; `teb`/`tsb` from SUPERVISION when given, pupitre otherwise; after `HX` gain and `teb`/`tsb` offsets | measured |
 | `dT_ted`, `dT_tsd` | `ted − Tout`, `tsd − Tin`: agreement of the two sensor pairs [K], only with `--bdd` | sensor check |
 
 `Tin = (Tin1 + Tin2)/2`: both sensors see the same exchanger outlet water
@@ -127,15 +159,21 @@ magnet balance because a pressure drop `Δp` raises the water temperature by
 about `Δp/(ρcp)` (0.48 K for 20 bar).
 
 **Time alignment.** pupitre timestamps are site local time, pigbrother is UTC.
-The remaining offset is found by matching pupitre `Pmagnet` with the
-pigbrother magnet power within `±--max-lag` seconds and is printed. It differs
-between runs (+2 to +43 s against Overview files); on 2024.07.15 it is +1 s
-against the Archive and +24 s against the Overview, i.e. it comes from the
-Overview time stamps. SUPERVISION timestamps are naive UTC (the build
-exports `bdd.csv` with `mysql_connect.py --utc`) from the same clock as the
-pupitre (checked on 2026.10.02 and 2026.10.28: `teb`/`tsb` agree within
-0.05 K), so they get the pupitre offset. They are interpolated from ~5 s to
-1 s, not across gaps longer than 15 s. A `bdd.csv` exported before the
+Pigbrother time stamps are the file start plus the sample count times the
+nominal step, and they drift from the wall clock within a run. On M9 the lag
+behind the pupitre grows by +6.2 to +6.4 s/h (2024.07.15: 0–1 s at the
+09:17 ramp-up, 50 s at the 17:12 ramp-down, identical in the Overview and
+the Archive; 2026.10.02: +6.2 s/h); on M10 2026.09.21 only +0.35 to
++0.53 s/h. A single lag over the run (the former method) was therefore up
+to ~25 s wrong on M9 ramps and made `P_alim` drop to −4 MW. The script now
+takes the lag in 20 min windows where the power changes by at least 1 MW
+(each within `±--max-lag` seconds), fits `lag = offset + drift·t`, and moves
+pigbrother onto the pupitre clock (a single lag when the windows span less
+than 1 h); offset and drift are printed. SUPERVISION timestamps are naive
+UTC (the build exports `bdd.csv` with `mysql_connect.py --utc`) from the
+same clock as the pupitre (checked on 2026.10.02 and 2026.10.28: `teb`/`tsb`
+agree within 0.05 K), so they are not shifted. They are interpolated from
+~5 s to 1 s, not across gaps longer than 15 s. A `bdd.csv` exported before the
 `--utc` option is in local time and gives a 1–2 h shift: refresh it from the
 current build (e.g. calcul22).
 
@@ -145,9 +183,57 @@ cooling return (`TAlimout`, fixed flow of its own pumps, joining before the
 exchanger); both leave at `Tin`. The cold side is river water: `teb` in, `tsb` out, flow
 `debitbrut`.
 
+### Corrections and fits
+
+A flowmeter gain is `k = Q_meter/Q_true` (a meter reading 10 % low has
+`k = 0.9`); the measured flow is divided by `k` before any term uses it, so
+`P_hyd`, `Tout_est`, `k_cal` and both heat exchanger sides follow. A
+river-water sensor offset is `T_sensor − T_true` and is subtracted.
+
+The three fits share one method: the model is `y = D_L F_τ[x_0 + θ·x_1] (+ c)`
+with `D_L` a delay of `L` seconds and `F_τ` a first-order lag. `L`
+(0–120 s) and `τ` (0–300 s) are scanned on whole seconds (5 s / 2 s grid,
+then refined); for each pair `θ` and `c` follow from linear least squares.
+The first 120 s are left out. Each fit is applied to the whole balance and
+printed with the flags that reproduce it, with a warning if `L` or `τ` ends
+at the top of its range.
+
+| Option | Measured `y` | Model | Fitted | Samples |
+|---|---|---|---|---|
+| `--fit-tout` | `Tout` | `Tin + (k·P_magnet + P_hyd)/(ρcp·(Flow1 + Flow2))` (both flows divided by `k`) | `k`, `L`, `τ` | magnet flow above 10 l/s, no flowmeter dropout |
+| `--fit-talim` | `TAlimout` | `dT0 + Tin + P_alim/(ρcp·Flow_conv)` | `Flow_conv`, `dT0`, `L`, `τ` | `P_alim` computed (supplies on); skipped without `TAlimout` |
+| `--fit-hx` | `tsb − teb` | `δ + k_HX·P_ref/(ρcp·debitbrut)`, `P_ref = P_magnet + P_hyd + P_alim` | `k_HX`, `δ` (put on `tsb`), `L`, `τ` | `debitbrut` above 100 m³/h, rest included, no flowmeter dropout |
+
+`P_ref` uses no flowmeter: it is the heat put into the primary water, which
+the cold side has to take at steady state. Only `tsb − teb` is identifiable,
+so the offset goes on `tsb`.
+
+**Flowmeter dropouts** (a magnet flow below 10 l/s while that loop's pump
+runs above 500 rpm, e.g. the M10 `Flow2` zero readings) are left out of
+`--fit-tout` and `--fit-hx` (`P_hyd` uses the magnet flows); the number of
+seconds is printed. Across them the `Tout` fit holds the last good flow to
+drive its filter. A stopped branch (pump off, single-magnet run) is not a
+dropout. The balance itself is not corrected: `Tout_est` still shows the
+dropout.
+
+Results with all three fits:
+
+| Run | `k` (H = B) | `Tout` `L` / `τ` / rmse | `Flow_conv` | `dT0` | `TAlimout` `L` / `τ` / rmse | `k_HX` | `δ` | `cold/hot` after |
+|---|---|---|---|---|---|---|---|---|
+| M9 2024.07.15 | 0.886 | 21 s / 14 s / 0.10 K | 35.7 l/s | +2.5 K | 0 s / 79 s / 0.31 K | 1.093 | +1.50 K | 0.98 |
+| M9 2026.10.02 | 0.884 | 22 s / 10 s / 0.16 K | 39.0 l/s | +0.9 K | 0 s / 88 s / 0.46 K | 1.113 | +0.84 K | 0.985–0.997 |
+| M10 2026.09.21 (09:31, `--housing M10`) | 0.883 | 14 s / 32 s / 0.24 K | 50.3 l/s | +3.0 K | 0 s / 95 s / 0.39 K | 1.084 | +1.24 K | |
+
+The `Tout` rmse with default parameters is 2.3 K, 1.8 K and 2.0 K. With the
+fitted gain, `k_cal` is 0.99–1.00 on every M9 plateau. On M10 2026.09.21,
+1541 s of `Flow2` dropout are left out; without that, the `Tout` fit gave
+`k = 0.73` (rmse 3.9 K).
+
 ### Output
 
-- **stdout**: the time offset, the wiring, the model parameters, then three
+- **stdout**: the pigbrother clock offset and drift, the flowmeter gains and
+  sensor offsets, the fit results with their flags, the wiring, the model
+  parameters, how many seconds `P_alim` is not computed, then three
   tables with one row per steady plateau (power stable within 0.2 MW over
   5 min, at least 5 min long, above 1 MW; medians after 2 min of settling):
   power split (`P_mag`, `P_pup`, `P_bus_GR1`, `P_bus_GR2`, `P_conv`, `P_hyd`,
@@ -158,14 +244,19 @@ exchanger); both leave at `Tin`. The cold side is river water: `teb` in, `tsb` o
   (`P_magnet_GR1`, `P_busbar_GR2`, `P_conv_GR1`, …) and `Pmagnet_pupitre`.
 - **`--plot`**: powers (log scale), `Tout` measured vs estimated, `TAlimout`
   measured vs estimated (with `Tin` on both temperature panels), and the heat
-  exchanger hot and cold sides against `P_magnet` and `Ptot`.
+  exchanger hot and cold sides against `P_magnet`, `Ptot` and the heat put
+  into the water `P_magnet + P_hyd + P_alim` (`P_alim` 0 while `Ptot` is 0).
+- **`--plot … --raw`**: recorded signals only, flows as measured: pupitre
+  `Pmagnet`, `Ptot` and pigbrother `U·I` per group; `Tin1`, `Tin2`, `Tout`,
+  `TAlimout`, `teb`, `tsb` (and SUPERVISION `ted`, `tsd`, `teb`, `tsb`);
+  `Flow1`, `Flow2` labelled with their magnet loop; `debitbrut`.
 
 Power split per plateau, default options [MW]:
 
 | Run | `P_mag` | `P_pup` | `P_bus_GR1` | `P_bus_GR2` | `P_pump_el` | `Ptot` | `P_alim` | `F_alim_impl` |
 |---|---|---|---|---|---|---|---|---|
 | M9 2024.07.15 | 21.77 | 21.64 | 0.21 | 0.13 | 0.95 | 24.09 | 1.03 | 26.0 l/s |
-| M9 2026.10.02 | 20.08 | 19.97 | 0.23 | 0.07 | 0.81 | 22.42 | 1.23 | 33.2 l/s |
+| M9 2026.10.02 | 20.08 | 19.97 | 0.23 | 0.07 | 0.81 | 22.42 | 1.22 | 33.2 l/s |
 | M10 2026.09.21 (`--housing M10`) | 17.70 | 17.66 | 0.13 (Bitters) | 0.20 (insert) | 0.96 | 20.16 | 1.19 | 32.5 l/s |
 
 The M10 `P_pump_el` uses the M9 pump coefficient and is only indicative.
@@ -174,15 +265,20 @@ Example, M9 run 2024.07.15, first plateau (Overview, `--delay 22 --tau 19`):
 
 | `P_mag` | `P_conv` | `P_hyd` | `P_pump_el` | `Tout` | `Tout_est` | `k_cal` | `TAlim` | `TAlim_est` | `F_alim_impl` |
 |---|---|---|---|---|---|---|---|---|---|
-| 21.77 | 0.15 | 0.48 | 0.95 | 39.9 °C | 42.4 °C | 0.89 | 30.0 °C | 21.6 °C | 26.0 l/s |
+| 21.77 | 0.15 | 0.48 | 0.95 | 39.9 °C | 42.4 °C | 0.89 | 30.0 °C | 28.7 °C | 26.0 l/s |
 
-Heat exchanger, M9 run 2026.10.02 with `--bdd`, default options (branch at
-30 l/s), two plateaus [MW, K]:
+With all three fits the same plateau gives `Tout_est` 39.9 °C (`k_cal` 1.00)
+and `TAlim_est` 29.8 °C.
 
-| `P_mag` | `Ptot` | `Q_hot` | `Q_hot_bdd` | `Q_cold` | `cold/hot` | `ted-Tout` | `tsd-Tin` |
-|---|---|---|---|---|---|---|---|
-| 15.67 | 17.71 | 15.18 | 14.91 | 20.64 | 1.36 | −0.37 | −0.05 |
-| 20.08 | 22.42 | 19.23 | 18.87 | 25.77 | 1.34 | −0.42 | −0.04 |
+Heat exchanger, M9 run 2026.10.02 with `--bdd`, two plateaus [MW, K], default
+options (branch at 30 l/s) and with `--fit-tout --fit-talim --fit-hx`:
+
+| Options | `P_mag` | `Ptot` | `Q_hot` | `Q_hot_bdd` | `Q_cold` | `cold/hot` | `ted-Tout` | `tsd-Tin` |
+|---|---|---|---|---|---|---|---|---|
+| default | 15.67 | 17.71 | 15.18 | 14.91 | 20.64 | 1.36 | −0.37 | −0.05 |
+| default | 20.08 | 22.42 | 19.23 | 18.87 | 25.77 | 1.34 | −0.42 | −0.04 |
+| fits | 15.67 | 17.71 | 17.33 | 17.03 | 17.15 | 0.99 | −0.37 | −0.05 |
+| fits | 20.08 | 22.42 | 21.93 | 21.54 | 21.76 | 0.99 | −0.42 | −0.04 |
 
 ### Limitations
 
@@ -190,7 +286,9 @@ Heat exchanger, M9 run 2026.10.02 with `--bdd`, default options (branch at
   water carries only 88–89 % of `P_magnet + P_hyd` above 10 MW, and 84–87 %
   at 3–9 MW. `Tout_est` is therefore 1–2.5 K above the measured `Tout`. The
   data fit `ΔT_measured ≈ 0.90·ΔT_true − 0.3 K`; whether the gain comes from
-  the flowmeters or the temperature sensors is not resolved.
+  the flowmeters or the temperature sensors is not resolved. `--fit-tout`
+  absorbs it into a common flowmeter gain (`k ≈ 0.885`); it cannot split it
+  between the two meters, and it would be a temperature gain just as well.
 - **Power supplies**: their losses are only known as the remainder `P_alim`
   of `Ptot`, for both groups together (about 1–1.2 MW at full field). The HT
   channels (`Haute_Tension`, `HT_Courant`) are RMS values only, with no power
@@ -206,7 +304,11 @@ Heat exchanger, M9 run 2026.10.02 with `--bdd`, default options (branch at
   +0.27 / −0.21 MW); M9 2014.08.11 gives the same ratio. These are the only
   such events found in 5329 files. `Ptot` reads 0 at rest because it is
   only computed while the supplies run (at 0.5 MW it is even below
-  `Pmagnet`), not because the pumps are excluded.
+  `Pmagnet`), not because the pumps are excluded. It is also
+  sample-and-hold (a new value every ~5–6 s), so it trails the 1 s loads on
+  ramps; interpolating it between updates removes the negative `P_alim` there.
+  What remains negative (about 1.5 min below ~2 MW at power-on on M9
+  2024.07.15) is set to NaN, and the count is printed.
 - **Pump electrical power** is not measured directly. `--pump-coef 0.023`
   (0.021–0.025 MW per pump at 1000 rpm) comes from those pump-speed steps:
   about 0.95 MW for the two M9 pumps at full field, against 0.50–0.53 MW of
@@ -243,6 +345,13 @@ Heat exchanger, M9 run 2026.10.02 with `--bdd`, default options (branch at
     faulty flowmeter explains it; both flowmeters ≈ 11 % low is the most
     likely cause (the SUPERVISION `ted`/`tsd` pair agrees with `Tout`/`Tin`
     within 2 %).
+
+  `--fit-hx` (with `--fit-tout`) closes it: `debitbrut` gain 1.09–1.11 and
+  `tsb − teb` offset 0.84 K (2026.10.02, close to the 0.80 K at rest) to
+  1.50 K (2024.07.15, only ~12 min at rest, so the offset is poorly pinned),
+  leaving `cold/hot` at 0.98–1.00. The fit assumes the cold side takes
+  exactly `P_magnet + P_hyd + P_alim`: another load on the river loop would
+  be absorbed into the gain and offset.
 - **The two primary sensor pairs disagree on `Tout`**: `tsd` matches
   `(Tin1 + Tin2)/2` within 0.01–0.2 K, but `ted − Tout` depends on the load:
   about −0.4 K at 15–20 MW, +0.4 K at 3 MW and +0.9 K at rest. This is a gain
@@ -265,5 +374,17 @@ Heat exchanger, M9 run 2026.10.02 with `--bdd`, default options (branch at
   and results in [`cooling_investigations/`](cooling_investigations/). The branch carries about 1–1.2 MW at full field, far more
   than the bridge conduction losses `P_conv` (≈ 0.15 MW with the default
   `V_T0`, `r_T`): the circuit also cools the transformers (water/oil
-  exchangers), whose losses are part of `Ptot`. `TAlim_est`, based on
-  `P_conv` only, therefore stays far below the measured `TAlimout`.
+  exchangers), whose losses are part of `Ptot`. `TAlim_est` is therefore
+  computed from `P_alim`, not from `P_conv`. `--fit-talim` gives 36–39 l/s
+  on M9 (2024.07.15, 2026.10.02), slightly above `F_alim_implied` because
+  its offset `dT0` (+0.9 to +2.5 K) takes part of the rise; `dT0`, the delay
+  (0 s, at the bottom of its range on both runs) and the flow are partly
+  confounded, and the fitted curve overshoots at fast ramps where `P_alim`
+  spikes.
+- **Fits use the whole run with constant parameters.** Only flowmeter
+  dropouts (flow near 0 with the pump running) are left out; other sensor
+  faults are not. On M10 2026.09.21, `Flow2` reads 0 from 14:10 to 14:35
+  (local) while pump 2 runs at 2800 rpm: `Tout_est` jumps to 59 °C there,
+  and before dropouts were left out `--fit-tout` returned `k = 0.73`. A flow
+  that is wrong but not near 0 (e.g. the 150 l/s clamp seen on M9 in 2025)
+  still biases the fits. Check the `--raw` figure before trusting a fit.
