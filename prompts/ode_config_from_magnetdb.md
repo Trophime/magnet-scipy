@@ -21,7 +21,7 @@ First move, as requested:
 
 ## Relation to the existing DB design
 
-`magnetdb-duckdb-demo/PLAN_digital_twin_schema.md` already has this as its
+`magnetdb-duckdb-demo/plans/PLAN_digital_twin_schema.md` already has this as its
 acceptance target: phase 4, `build_ode_config(<record>)` rebuilds
 `examples/M9_M23072801/circuits-pid-temp.json` from the DB. That phase is
 blocked on phases 1–3 (L1 PID tables, L2 run configuration, L3
@@ -79,7 +79,8 @@ moves to the DB tables.
 
 ## Steps
 
-The code lives in `magnetdb-duckdb-demo/to_duckdb/` (decision 1). Tests
+The code lives in the `magnetdb_duckdb` package
+(`magnetdb-duckdb-demo/to_duckdb/src/magnetdb_duckdb/`, decision 1). Tests
 there run against `test-magnetdb.duckdb`; the DB is always opened
 `read_only=True`.
 
@@ -91,8 +92,8 @@ there run against `test-magnetdb.duckdb`; the DB is always opened
    Bitters GR2), 7 + 2 elements, taps `Ucoil1..7` / `Ucoil15..16`.
 
 2. **Inductance (magnettools).** Implement
-   [inductance_csv_from_duckdb.md](inductance_csv_from_duckdb.md) (not done
-   yet) as a function called by the builder. Circuit level:
+   [inductance_csv_from_duckdb.md](inductance_csv_from_duckdb.md) (done:
+   `magnetdb_duckdb.export_inductance_matrix`) as a function called by the builder. Circuit level:
    `inductance` = `L_H`, `L_B`; `mutual_inductances` = `[M_HB]`. Element
    level: the full CSV + labels.
    → verify: matrix symmetric, SPD; compare with the hand values in
@@ -142,13 +143,17 @@ there run against `test-magnetdb.duckdb`; the DB is always opened
 5. **Time series (needs the data files).** From the record's sources, with
    python_magnetrun: Overview `Référence_GR<n>` → `reference_GR<n>.csv`;
    pupitre TinH/TinB → `Tin_GR<n>.csv`; Overview and Archive U, I, taps →
-   `measured/`. The pupitre ↔ pigbrother clock lag is per file (+33 s seen on
-   M9 2026-05-08). Estimate it by cross-correlating `IH` with
-   `Courant_GR1` (python_magnetrun `_compute_lag_correlation`) and store
-   it in `provenance.json`.
+   `measured/`. The pupitre ↔ pigbrother clock lag is per file.
+   *Revised 2026-12-07:* read it from `overview_records.sync_info`,
+   `pupitre_lags` (`magnetdb_duckdb.check_overview_records`): `lag_s` [s] is
+   subtracted from the pupitre timestamps, and the time since the start of
+   each Overview file is divided by `clock_ratio` (pigbrother time runs
+   0.173 % fast; the +33 s seen on M9 2026-05-08 was that drift, averaged).
+   When the DB file has no lag, compute it with
+   `python_magnetrun.analysis.record_checks`. Not by cross-correlation, which
+   is biased toward 0. Store the lag and the ratio in `provenance.json`.
    → verify: |lag| reported; the shifted `IH` matches `Courant_GR1` to
    < 0.1 % on plateaus.
-   → S2: later read from `sync_info`.
 
 6. **Builder + CLI.**
    `magnetdb.py ode-config --record NAME --out DIR [--resistance-csv …]
@@ -193,7 +198,7 @@ Open:
 5. **M19 is not in the DB**: no overview record on 2024-02-08, and the DB
    has M9 = `M23072801` + `M9Bitters-newBi08` and M10 = `M19071101` +
    `M10Bitters` active on that date, not Bitters-only assemblies. Proposal:
-   `magnetdb-duckdb-demo/PLAN_m19_joint_operation.md`. It adds no M19
+   `magnetdb-duckdb-demo/plans/PLAN_m19_joint_operation.md`. It adds no M19
    housing or assembly; it uses housing-config versions for the test window
    and one record per housing. Waiting for the data volume.
 

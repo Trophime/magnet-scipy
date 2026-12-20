@@ -119,7 +119,7 @@ reference: the measurements exclude L_B = 1.254e-2. The DB Bitters
 
 | Stage | Tool | Status |
 |---|---|---|
-| Setup | `python_magnetsetup.setup.setup()` from the DuckDB config | ✅ (2026-11-30) `magnetdb-duckdb-demo/to_duckdb/setup_simulation.py` (`8ba3500`) on `magnetdb-2026-11-16-m8hybrid.duckdb` writes the M23072801 setup (thmag_hcurl, gradHZ). Older DBs (`magnetdb.duckdb`) lack `MAT_ISOLANT`. |
+| Setup | `python_magnetsetup.setup.setup()` from the DuckDB config | ✅ (2026-11-30) `setup_simulation.py` of magnetdb-duckdb-demo (`8ba3500`; `magnetdb_duckdb.setup_simulation` since 2026-12-05) on `magnetdb-2026-11-16-m8hybrid.duckdb` writes the M23072801 setup (thmag_hcurl, gradHZ). Older DBs (`magnetdb.duckdb`) lack `MAT_ISOLANT`. |
 | CAD | Salome + HIFIMAGNET (`HIFIMAGNET_Cmd.py args:<yaml>,--axi,--air,8,6`) | ❌ Not needed for Axi (see Mesh). The 9.14 image's plugin is written for python_magnetgeo 0.4.0 (`MSite`, plain `yaml.load`) and fails on the 1.0.x YAMLs (`Profile` tag); its launcher ignores `PYTHONPATH`. |
 | Mesh | `python -m python_magnetgmsh.cli <yaml> --mesh [--air 8 6]` | ✅ (2026-11-30) CAD + mesh with the gmsh API, Axi only, in the Feel++ image with an overlay venv (gmsh 4.15.2, local python_magnetgeo 1.0.2 and python_magnetgmsh). M23072801 with air: 4.5 s. Writes `<yaml>-Axi_withAir.msh`, the name the cfg expects. |
 | Partition, solve | `feelpp_mesh_partitioner`, `feelpp_toolbox_coefficientformpdes` | ✅ **`~/singularity/feelpp-v0.112.0-trixie.sif`** (Feel++ 0.112.0-1), built from `python_magnetworkflows/singularity/Dockerfile.feelpp-trixie` (commit `1ea081a`, same content as `feelpp-trixie.def`) with Docker, then `singularity build <sif> docker-daemon://feelpp-trixie:0.112.0`. `singularity build --fakeroot` fails: no `/etc/subuid` entry. Smoke test passes: `--version`, Python imports, `mpirun -np 2`, and the cfpdes cases `laplace/l-shape` (steady, 9 s) and `heat/thermo2d` (transient, about 3 s per step). Set the output with `--repository.prefix=<dir>`: `FEELPP_REPOSITORY` is ignored, and the default is `~/feelppdb`. The old `feelpp-v0.111.0-preview.12-noble.sif` hangs at start-up (`--version` > 120 s). `magnetsetup.json` still names `feelpp-v0.110.2-ubuntu-20.04.sif`. |
@@ -156,7 +156,7 @@ Order of work:
 
 Open decisions: bind-mount the local repos or rebuild the images (Feel++:
 Singularity, with the trixie image above); `setup_simulation.py` in
-`magnetdb-duckdb-demo/to_duckdb/`.
+the `magnetdb_duckdb` package.
 
 ## Plan
 
@@ -325,7 +325,7 @@ driver.
 
 **A. Local setup from duckdb (recommended).** `magnetdb-duckdb-demo`
 already does most of this for hoop stress, in
-[stress_map.py](../../magnetdb-duckdb-demo/to_duckdb/stress_map.py):
+[stress_map.py](../../magnetdb-duckdb-demo/to_duckdb/src/magnetdb_duckdb/stress_map.py):
 
 - `load_assembly_config_from_duckdb` returns the per-magnet config. Its
   docstring says it is "ready for magnet_setup()".
@@ -347,7 +347,7 @@ instead of `assembly_setup`.
 Then run the CAD and mesh commands from `setup_cmds`, and the commissioning
 as in the Plan above.
 
-This would be a small `to_duckdb/setup_simulation.py`, built like
+This is now `magnetdb_duckdb.setup_simulation`, built like
 `export_inductance_matrix.py`: open the DB `read_only=True`, run the setup
 in a temporary directory, copy the result to `--wd`, and clean up in
 `finally`.

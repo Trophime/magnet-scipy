@@ -10,13 +10,14 @@ from `magnetdb-duckdb-demo`, reusing the DB → magnettools chain that the hoop
 stress pipeline already uses.
 
 Work happens in `~/github/magnetdb-duckdb-demo/to_duckdb/`. magnet-scipy only
-consumes the resulting CSV.
+consumes the resulting CSV. Since 2026-12-05 the modules named here are in the
+`magnetdb_duckdb` package (`to_duckdb/src/magnetdb_duckdb/`).
 
 ## What already exists
 
 Hoop stress builds magnettools objects from a DB assembly in three calls
-([compute_hoop_stats.py:761-802](../../magnetdb-duckdb-demo/to_duckdb/compute_hoop_stats.py),
-same sequence in `stress_map._load_assembly`, `stress_map.py:1588`):
+([compute_hoop_stats.py](../../magnetdb-duckdb-demo/to_duckdb/src/magnetdb_duckdb/compute_hoop_stats.py),
+same sequence in `stress_map._load_assembly`):
 
 ```python
 housing, magnet_configs = load_assembly_config_from_duckdb(assembly_name, db_path, con=con)
@@ -37,7 +38,7 @@ tubes into pairs from that result (`M_pairs = Pᵀ M_tubes P`, no new
 which writes `OUT_pairs.csv`.
 
 `build_part_column_map(assembly_name, db_path, con=con)`
-([compute_hoop_stats.py:103](../../magnetdb-duckdb-demo/to_duckdb/compute_hoop_stats.py))
+([compute_hoop_stats.py](../../magnetdb-duckdb-demo/to_duckdb/src/magnetdb_duckdb/compute_hoop_stats.py))
 returns `{H1_fast: part_name, B1_fast: …}`. Parts are ordered by magnet
 `commissioned_at DESC`, then `rank`, which is the same order
 `load_assembly_config_from_duckdb` uses.
@@ -92,7 +93,7 @@ returns `{H1_fast: part_name, B1_fast: …}`. Parts are ordered by magnet
    → verify: exactly one insert + one Bitter magnet; helix part count = 14
    helices; note how they group into the 7 resistance elements `H1H2…`.
 
-1. **Script `to_duckdb/export_inductance_matrix.py`**:
+1. **Script `export_inductance_matrix.py`** (package `magnetdb_duckdb`):
    - CLI: `--assembly NAME --db PATH --csv OUT.csv [--pair-tubes]
      [--geometries DIR] [--quiet]`, with `--pair-tubes` named as in the
      magnettools CLI.
@@ -163,7 +164,7 @@ returns `{H1_fast: part_name, B1_fast: …}`. Parts are ordered by magnet
 
 Settled (2026-10-21):
 
-1. The code goes in a standalone `to_duckdb/export_inductance_matrix.py`,
+1. The code goes in a standalone `export_inductance_matrix.py`,
    using only the public helpers. It is not added as a subcommand of
    `stress_map.py`.
 2. Output is a CSV only for now. No DB table yet; revisit when several

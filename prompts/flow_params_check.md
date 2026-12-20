@@ -20,7 +20,8 @@ pump/flow/pressure model matches the measured pupitre data.
 
 ### Operating mode
 
-- Rule: magnetdb-duckdb-demo `to_duckdb/crud.py::infer_operating_mode`, the
+- Rule: magnetdb-duckdb-demo
+  `magnetdb_duckdb.crud.overview_infer.infer_operating_mode`, the
   one that fills `overview_records.mode` (one value per Overview file): fit
   IH against IB where `50 A < IB < 0.25 max(IB)`; slope in `[0.66, 1.5]` is
   NORMAL, any other slope ECO; IH or IB never above 50 A is NORMAL (one supply
